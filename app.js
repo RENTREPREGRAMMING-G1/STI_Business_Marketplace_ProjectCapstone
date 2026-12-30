@@ -408,4 +408,5 @@ function showReceived() {
 }
 show();
 db.collection("products").onSnapshot(s => { ready = true; items = s.docs.map(x => ({ ...x.data(), id: x.id })); show(); }, () => { ready = true; show(); });
-db.collection("comments").onSnapshot(s => { comments = s.docs.map(x => ({ ...x.data(), i
+db.collection("comments").onSnapshot(s => { comments = s.docs.map(x => ({ ...x.data(), id: x.id, dev: true })); showComments(); }, () => {});
+route();
