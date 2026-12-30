@@ -164,7 +164,6 @@ $("cform").onsubmit = async e => {
   } catch { $("cmsg").textContent = "Couldn’t post the comment. Try again."; }
 };
 
-$("login").onclick = () => location.href = "login.html";
 const say = t => $("lmsg").textContent = t;
 $("menu").onclick = e => { if (e.target.closest("div>*")) { $("menu").open = false; say(""); } };
 
@@ -306,6 +305,3 @@ db.collection("products").onSnapshot(s => { ready = true; items = s.docs.map(x =
 db.collection("comments").onSnapshot(s => { comments = s.docs.map(x => ({ ...x.data(), id: x.id, dev: false })); show(); showComments(); }, () => {});
 db.collection("devreplies").onSnapshot(s => { devs = s.docs.map(x => ({ ...x.data(), id: x.id, dev: true })); showComments(); }, () => {});
 route();
-
-
-  
