@@ -44,6 +44,37 @@ const db = {
   }
 };
 
+let myPhoto = "";
+for (const id of ["add", "epform"]) {
+  const label = el("label", "", "Description (optional: flavor, size, pickup place)"), box = el("textarea");
+  box.name = "desc"; box.rows = 3; box.maxLength = 300; label.append(box);
+  $(id).elements.price.closest("label").before(label);
+}
+const details = el("dialog"); document.body.append(details);
+
+function buy(i) {
+  picked = i; $("order").reset(); $("omsg").textContent = ""; $("what").textContent = i.name + ", ₱" + i.price; $("buy").showModal();
+}
+function sellerLine(i) {
+  const p = el("p", "seller");
+  if (String(i.sellerPhoto).startsWith("data:image/")) { const m = el("img", "face"); m.src = i.sellerPhoto; m.alt = ""; p.append(m); }
+  else p.append(el("span", "face", String(i.seller || "?").charAt(0).toUpperCase()));
+  p.append(el("span", "", i.seller)); return p;
+}
+function openDetails(i) {
+  const parts = [];
+  if (String(i.photo).startsWith("data:image/")) { const m = el("img", "shot"); m.src = i.photo; m.alt = i.name; parts.push(m); }
+  parts.push(el("h3", "", i.name), el("span", "price", "₱" + i.price), sellerLine(i), el("p", "desc", i.desc || "No description yet."));
+  if (i.phone) parts.push(el("p", "", "Contact: " + i.phone));
+  if (!me || i.uid !== me) {
+    const b = el("button", "btn", "Buy"); b.type = "button";
+    b.onclick = () => { details.close(); if (authReady && !me) location.href = "login.html"; else buy(i); };
+    parts.push(b);
+  }
+  const x = el("button", "", "Close"); x.type = "button"; x.onclick = () => details.close();
+  details.replaceChildren(...parts, x); details.showModal();
+}
+
 function show() {
   const q = $("q").value.toLowerCase();
   const list = items.filter(i => (cat === "All" || i.cat === cat) && (i.name + " " + i.seller).toLowerCase().includes(q));
@@ -53,17 +84,18 @@ function show() {
       m.onclick = () => { $("bigimg").src = i.photo; $("bigimg").alt = i.name; $("viewer").showModal(); };
       m.onkeydown = e => { if (e.key === "Enter") m.click(); }; } else pic.textContent = icons[i.cat] || "🛍️";
     const btn = el("button", "btn", "Buy");
-    btn.onclick = () => { picked = i; $("order").reset(); $("omsg").textContent = ""; $("what").textContent = i.name + ", ₱" + i.price; $("buy").showModal(); };
+    btn.onclick = () => buy(i);
+    const title = el("h3"), more = el("button", "more", i.name); more.type = "button"; more.onclick = () => openDetails(i); title.append(more);
     const n = comments.filter(c => c.pid === i.id).length;
     const cbtn = el("button", "btn alt", n ? `Comments (${n})` : "Comment");
     cbtn.onclick = () => { cpid = i.id; $("cform").reset(); setReply(); $("cmsg").textContent = ""; $("ctitle").textContent = "Comments on " + i.name; showComments(); $("cbox").showModal(); };
-    info.append(el("h3", "", i.name), el("p", "", i.seller), ...(i.phone ? [el("p", "", "Contact: " + i.phone)] : []), el("span", "price", "₱" + i.price), btn, cbtn);
+    info.append(title, sellerLine(i), ...(i.phone ? [el("p", "", "Contact: " + i.phone)] : []), el("span", "price", "₱" + i.price), btn, cbtn);
     card.append(pic, info);
     if (me && i.uid === me) {
       btn.textContent = "Edit";
       btn.onclick = () => {
         editing = i; const f = $("epform"); f.reset(); $("epmsg").textContent = "";
-        for (const k of ["name", "seller", "price", "phone", "cat"]) f.elements[k].value = i[k] || "";
+        for (const k of ["name", "seller", "price", "phone", "cat", "desc"]) f.elements[k].value = i[k] || "";
         if (!f.elements.cat.value) f.elements.cat.value = "Food";
         $("editp").showModal();
       };
@@ -118,7 +150,7 @@ $("add").onsubmit = async e => {
   if (!me) { $("msg").textContent = "Please log in first."; return; }
   try {
     d.photo = f.photo.files[0] ? await shrink(f.photo.files[0]) : ""; d.price = Number(d.price);
-    d.uid = me;
+    d.uid = me; d.sellerPhoto = myPhoto;
     await save("products", d); f.reset(); location.hash = "shop";
   } catch { $("msg").textContent = "Couldn’t post. Check the photo and your access, then try again."; }
 };
@@ -127,7 +159,7 @@ $("order").onsubmit = async e => {
   e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
   if (!me) { $("omsg").textContent = "Please log in first."; return; }
   try {
-    await save("orders", { ...d, buyerId: me, sellerId: picked.uid || "", productId: picked.id, product: picked.name, seller: picked.seller, price: picked.price });
+    await save("orders", { ...d, buyerId: me, sellerId: picked.uid || "", productId: picked.id, product: picked.name, seller: picked.seller, price: picked.price, status: "Pending" });
     $("omsg").textContent = "Order placed.";
   } catch { $("omsg").textContent = "Couldn’t place the order. Try again."; }
 };
@@ -175,14 +207,19 @@ $("mproducts").addEventListener("click", () => {
 });
 
 function fill(p) {
+  if (p.photo !== undefined) myPhoto = p.photo;
   $("pname").textContent = p.name || "My profile"; $("pphone").textContent = p.phone || "No contact number yet";
   const initial = (p.name || "?").trim().charAt(0).toUpperCase();
-  $("avatar").textContent = $("profile").textContent = initial;
+  for (const id of ["avatar", "profile"]) {
+    if (String(p.photo).startsWith("data:image/")) {
+      const img = el("img", "face"); img.src = p.photo; img.alt = ""; $(id).replaceChildren(img);
+    } else $(id).textContent = initial;
+  }
   for (const [form, field, value] of [["pform", "name", p.name], ["pform", "phone", p.phone], ["add", "seller", p.name], ["add", "phone", p.phone], ["order", "buyer", p.name], ["order", "contact", p.phone], ["cform", "name", p.name]]) $(form).elements[field].defaultValue = value || "";
 }
 
 addEventListener("click", e => {
-  if (authReady && !me && e.target.closest("#upload,#profile,.item button")) {
+  if (authReady && !me && e.target.closest("#upload,#profile,.item .btn")) {
     e.stopPropagation();
     location.href = "login.html";
   }
@@ -202,14 +239,14 @@ function watchOrders() {
 }
 function showMyList() {
   const t = !me ? ["Please log in to view your orders."]
-    : mine.length ? mine.map(o => `${o.qty} × ${o.product} from ${o.seller}, ₱${(o.qty * o.price).toFixed(2)}`)
+    : mine.length ? mine.map(o => `${o.qty} × ${o.product} from ${o.seller}, ₱${(o.qty * o.price).toFixed(2)} (${statusOf(o)})`)
     : ["You haven’t ordered anything yet."];
   $("mylist").replaceChildren(...t.map(x => el("li", "", x)));
 }
 onAuthStateChanged(fbAuth, async user => {
   authReady = true;
   stops.forEach(stop => stop()); stops = [];
-  allOrders = []; mine = [];
+  allOrders = []; mine = []; myPhoto = "";
   // Unverified accounts are treated as logged out
   if (!user || !user.emailVerified) {
     me = null;
@@ -233,30 +270,32 @@ function ask() {
   const d = $("sure"); d.returnValue = ""; d.showModal();
   return new Promise(res => d.addEventListener("close", () => res(d.returnValue === "yes"), { once: true }));
 }
-const removeOrder = id => db.collection("orders").doc(id).delete();
-function orderButton(li, label, id) {
-  const btn = el("button", "btn", label); btn.type = "button";
-  btn.onclick = async () => {
-    if (!await ask()) return;
-    btn.disabled = true;
-    try { await removeOrder(id); } catch { btn.disabled = false; btn.textContent = "Try again"; }
-  };
-  li.append(btn, " ");
+const statusText = { Pending: "Pending", Ready: "Ready for pickup", Completed: "Completed" };
+const statusOf = o => statusText[o.status] || "Pending";
+function orderRow(o, text, actions) {
+  const li = el("li", "", text);
+  li.append(el("span", "status " + (o.status || "Pending"), statusOf(o)));
+  for (const [label, status] of actions) {
+    const btn = el("button", "btn", label); btn.type = "button";
+    btn.onclick = async () => {
+      if (!await ask()) return;
+      btn.disabled = true;
+      const ref = doc(firestore, "orders", o.id);
+      try { if (status) await setDoc(ref, { status }, { merge: true }); else await deleteDoc(ref); }
+      catch { btn.disabled = false; btn.textContent = "Try again"; }
+    };
+    li.append(" ", btn);
+  }
+  return li;
 }
 function myOrders() {
-  $("porders").replaceChildren(...mine.map(o => {
-    const li = el("li", "", `${o.qty} × ${o.product} from ${o.seller} `);
-    for (const label of ["Received", "Cancel"]) orderButton(li, label, o.id);
-    return li;
-  }));
+  $("porders").replaceChildren(...mine.map(o => orderRow(o, `${o.qty} × ${o.product} from ${o.seller} `,
+    o.status === "Completed" ? [] : o.status === "Ready" ? [["Received", "Completed"], ["Cancel"]] : [["Cancel"]])));
   if (!mine.length) $("porders").append(el("li", "", "No orders yet."));
 }
 function buyers() {
-  $("pbuyers").replaceChildren(...allOrders.map(o => {
-    const li = el("li", "", `${o.buyer} (${o.contact}) ordered ${o.qty} × ${o.product} `);
-    orderButton(li, "Done", o.id);
-    return li;
-  }));
+  $("pbuyers").replaceChildren(...allOrders.map(o => orderRow(o, `${o.buyer} (${o.contact}) ordered ${o.qty} × ${o.product} `,
+    o.status === "Completed" ? [] : o.status === "Ready" ? [["Mark completed", "Completed"], ["Decline"]] : [["Mark ready", "Ready"], ["Decline"]])));
   if (!allOrders.length) $("pbuyers").append(el("li", "", "No one has ordered yet."));
 }
 const profileDoc = () => db.collection("users").doc(me);
@@ -270,7 +309,12 @@ async function route() {
   if (!on) { const t = location.hash && $(location.hash.slice(1)); if (t) t.scrollIntoView(); return; }
   scrollTo(0, 0); $("pmsg").textContent = "";
   buyers();
-  rows("pproducts", items.filter(i => me && i.uid === me).map(i => i.name + ", ₱" + i.price), "No products yet.");
+  const own = items.filter(i => me && i.uid === me);
+  rows("pproducts", own.map(i => i.name + ", ₱" + i.price), "No products yet.");
+  if (!own.length) {
+    const b = el("button", "btn", "Upload your first product"); b.type = "button"; b.onclick = () => $("upload").click();
+    $("pproducts").append(b);
+  }
   if (!me) { rows("porders", [], "Your profile isn’t available in this view."); return; }
   try {
     const p = await profileDoc().get(); if (p.exists) fill(p.data());
@@ -278,20 +322,40 @@ async function route() {
   } catch { rows("porders", [], "Couldn’t load your profile."); }
 }
 addEventListener("hashchange", route);
+// Adds the photo picker to the Edit profile form
+const photoLabel = el("label", "", "Profile photo (optional)"), photoInput = el("input");
+photoInput.type = "file"; photoInput.accept = "image/*"; photoInput.name = "photo";
+photoLabel.append(photoInput); $("pform").prepend(photoLabel);
+
+// Crops the middle square and makes it small enough to store
+async function squarePhoto(file) {
+  const img = await createImageBitmap(file), side = Math.min(img.width, img.height), c = el("canvas");
+  c.width = c.height = 256;
+  c.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+  return c.toDataURL("image/jpeg", .8);
+}
 $("editbtn").onclick = () => { $("pform").reset(); $("pmsg").textContent = ""; $("edit").showModal(); };
 $("editclose").onclick = () => $("edit").close();
 $("profile").onclick = () => { location.hash = "my-profile"; };
 $("pform").onsubmit = async e => {
   e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f));
   if (!me) { $("pmsg").textContent = "Please log in first."; return; }
-  try { await profileDoc().set({ ...d, email: fbAuth.currentUser.email }); fill(d); $("edit").close(); } catch { $("pmsg").textContent = "Couldn’t save. Try again."; }
+  try {
+    const file = photoInput.files[0], old = await profileDoc().get();
+    // Keep the current photo unless a new one was picked
+    d.photo = file ? await squarePhoto(file) : (old.exists && old.data().photo) || "";
+    await profileDoc().set({ ...d, email: fbAuth.currentUser.email }); fill(d);
+    // Show the new photo on products already posted
+    await Promise.all(items.filter(i => i.uid === me).map(({ id, ...p }) => db.collection("products").doc(id).set({ ...p, sellerPhoto: d.photo })));
+    $("edit").close();
+  } catch { $("pmsg").textContent = "Couldn’t save. Try again."; }
 };
 $("logout").onclick = async () => {
   try { await signOut(fbAuth); location.replace("login.html"); } catch { say("Couldn’t log out."); }
 };
 $("mreceived").addEventListener("click", () => {
   const list = allOrders.filter(o => me && o.sellerId === me);
-  $("olist").replaceChildren(...(list.length ? list.map(o => `${o.qty} × ${o.product} for ${o.buyer} (${o.contact}), ₱${(o.qty * o.price).toFixed(2)}`) : ["No one has ordered yet."]).map(t => el("li", "", t)));
+  $("olist").replaceChildren(...(list.length ? list.map(o => `${o.qty} × ${o.product} for ${o.buyer} (${o.contact}), ₱${(o.qty * o.price).toFixed(2)} (${statusOf(o)})`) : ["No one has ordered yet."]).map(t => el("li", "", t)));
   $("received").showModal();
 });
 show();
