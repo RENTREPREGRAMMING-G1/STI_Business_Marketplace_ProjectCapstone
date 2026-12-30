@@ -163,3 +163,7 @@ dialog>.btn,dialog>button:not([class]){width:100%;margin-top:8px}
 .cmeta .reply{font-size:.78rem;font-weight:700;text-decoration:none;color:var(--mute);padding:0}
 .tags{display:flex;flex-wrap:wrap;gap:6px}
 dialog .tags button{padding:4px 12px;border-radius:99px}
+
+#menu.unread summary::after{content:"";position:absolute;top:6px;right:4px;width:10px;height:10px;border-radius:50%;background:var(--yellow)}
+.notes{list-style:none;padding:0}
+dialog .notes button{width:100%;text-align:left;color:var(--ink);overflow-wrap:anywhere}
