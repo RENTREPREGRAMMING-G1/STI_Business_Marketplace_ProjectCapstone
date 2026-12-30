@@ -45,6 +45,8 @@ a{display:block;margin-top:16px;text-align:center;color:#0b3d91}
   import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
   import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 
+  import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
   const firebaseConfig = {
     apiKey: "AIzaSyDTLsedaoOeVJT2u3qWYfR4-LFr2wDXwzs",
     authDomain: "stibusinessmarketplacecapstone.firebaseapp.com",
@@ -57,6 +59,7 @@ a{display:block;margin-top:16px;text-align:center;color:#0b3d91}
 
   const app = initializeApp(firebaseConfig);
   const auth = getAuth(app);
+  const firestore = getFirestore(app);
 
   const $ = (id) => document.getElementById(id);
   const f = document.querySelector("form");
@@ -108,6 +111,12 @@ a{display:block;margin-top:16px;text-align:center;color:#0b3d91}
         const userCred = await createUserWithEmailAndPassword(auth, data.email, data.password);
         if (data.name && data.name.trim()) {
           await updateProfile(userCred.user, { displayName: data.name.trim() });
+        }
+        try {
+          await setDoc(doc(firestore, "users", userCred.user.uid), { name: (data.name || "").trim(), email: data.email, phone: "" });
+        } catch (err) {
+          $("msg").textContent = "Account created, but Firestore didn't save: " + err.message;
+          return;
         }
         $("msg").textContent = "Account created!";
         setTimeout(() => (location.href = "index.html"), 1000);

@@ -290,7 +290,7 @@ $("profile").onclick = () => { location.hash = "my-profile"; };
 $("pform").onsubmit = async e => {
 e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f));
 if (!me) { $("pmsg").textContent = "Please log in first."; return; }
-try { await profileDoc().set(d); fill(d); $("edit").close(); } catch { $("pmsg").textContent = "Couldn’t save. Try again."; }
+try { await profileDoc().set({ ...d, email: fbAuth.currentUser.email }); fill(d); $("edit").close(); } catch { $("pmsg").textContent = "Couldn’t save. Try again."; }
 };
 $("logout").onclick = async () => {
 try { await signOut(fbAuth); location.replace("login.html"); } catch { say("Couldn’t log out."); }
