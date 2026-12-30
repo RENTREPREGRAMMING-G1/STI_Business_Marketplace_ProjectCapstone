@@ -172,30 +172,88 @@ let comments = [], cpid, me = null;
 let devs = [], parent = "";
 
 function setReply(c) {
-  parent = c ? c.id : ""; $("replying").textContent = c ? "Replying to " + c.name : ""; $("noreply").hidden = !c;
+  parent = c ? c.parent || c.id : "";
+  $("replying").textContent = c ? "Replying to " + c.name : "";
+  $("noreply").hidden = !c;
+  tags.hidden = true;
+  const name = $("cform").elements.name;
+  name.closest("label").hidden = !!(me && name.value);
+}
+const thread = () => [...comments, ...devs].filter(c => c.pid === cpid).sort((x, y) => x.id.localeCompare(y.id));
+const names = () => [...new Set([items.find(i => i.id === cpid)?.seller, ...thread().map(c => c.name)].filter(Boolean))];
+
+function ago(id) {
+  const m = Math.floor((Date.now() - parseInt(id)) / 60000);
+  if (isNaN(m)) return "";
+  return m < 1 ? "Just now" : m < 60 ? m + "m" : m < 1440 ? Math.floor(m / 60) + "h" : Math.floor(m / 1440) + "d";
+}
+// Highlights @Name mentions
+function richText(text) {
+  const p = el("span", "ctext");
+  const known = names().sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!known.length) { p.textContent = text; return p; }
+  String(text).split(new RegExp("(@(?:" + known.join("|") + "))")).forEach((part, n) => p.append(n % 2 ? el("span", "mention", part) : part));
+  return p;
 }
 function row(c) {
-  const li = el("li");
-  li.append(el("b", "", c.name + ": "), c.text); return li;
+  const li = el("li"), line = el("div", "cline"), body = el("div", "cbody"), bubble = el("div", "bubble"), meta = el("div", "cmeta");
+  let face;
+  if (String(c.photo).startsWith("data:image/")) { face = el("img", "cface"); face.src = c.photo; face.alt = ""; }
+  else face = el("span", "cface", String(c.name || "?").charAt(0).toUpperCase());
+  const who = el("b", "", c.name);
+  if (c.dev) who.prepend(el("span", "dev", "Dev"));
+  bubble.append(who, richText(c.text));
+  const btn = el("button", "reply", "Reply"); btn.type = "button";
+  btn.onclick = () => {
+    setReply(c);
+    const box = $("cform").elements.text;
+    box.value = "@" + c.name + " "; box.focus();
+  };
+  meta.append(el("span", "", ago(c.id)), btn);
+  body.append(bubble, meta); line.append(face, body); li.append(line);
+  return li;
 }
 function showComments() {
-  const list = comments.filter(c => c.pid === cpid), all = [...list, ...devs.filter(c => c.pid === cpid)].sort((x, y) => x.id.localeCompare(y.id));
-  $("clist").replaceChildren(...list.filter(c => !c.parent).map(c => {
-    const li = row(c), btn = el("button", "reply", "Reply"), sub = el("ul");
-    btn.type = "button"; btn.onclick = () => { setReply(c); $("cform").elements.text.focus(); };
+  const all = thread();
+  $("clist").replaceChildren(...all.filter(c => !c.parent).map(c => {
+    const li = row(c), sub = el("ul");
     sub.append(...all.filter(r => r.parent === c.id).map(row));
-    li.append(" ", btn, sub); return li;
+    li.append(sub); return li;
   }));
-  if (!list.length) $("clist").append(el("li", "", "No comments yet."));
+  if (!all.length) $("clist").append(el("li", "", "No comments yet."));
 }
-$("noreply").onclick = () => setReply();
+
+// Type @ to pick someone to mention
+const tags = el("div", "tags"); tags.hidden = true;
+$("cform").elements.text.closest("label").after(tags);
+$("cform").elements.text.addEventListener("input", e => {
+  const box = e.target, before = box.value.slice(0, box.selectionStart), m = before.match(/@([^@\n]{0,40})$/);
+  const found = m ? names().filter(n => n.toLowerCase().startsWith(m[1].toLowerCase())).slice(0, 5) : [];
+  tags.replaceChildren(...found.map(n => {
+    const b = el("button", "", "@" + n); b.type = "button";
+    b.onclick = () => {
+      box.setRangeText("@" + n + " ", m.index, before.length, "end");
+      tags.hidden = true; box.focus();
+    };
+    return b;
+  }));
+  tags.hidden = !found.length;
+});
+
+async function thumb(src) {
+  if (!String(src).startsWith("data:image/")) return "";
+  const img = new Image(), c = el("canvas");
+  img.src = src; await img.decode();
+  c.width = c.height = 64; c.getContext("2d").drawImage(img, 0, 0, 64, 64);
+  return c.toDataURL("image/jpeg", .8);
+}
+$("noreply").onclick = () => { setReply(); $("cform").elements.text.value = ""; };
 $("cclose").onclick = () => $("cbox").close();
 
 $("cform").onsubmit = async e => {
   e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f));
   try {
-    const data = { ...d, pid: cpid, parent };
-    await save("comments", data);
+    await save("comments", { ...d, pid: cpid, parent, uid: me, photo: await thumb(myPhoto) });
     f.reset(); setReply(); $("cmsg").textContent = "Posted.";
   } catch { $("cmsg").textContent = "Couldn’t post the comment. Try again."; }
 };
@@ -358,55 +416,4 @@ photoInput.onchange = async () => {
   clearCrop();
   const file = photoInput.files[0];
   if (!file) return;
-  try { pic = await createImageBitmap(file); }
-  catch { $("pmsg").textContent = "Couldn’t open that photo."; return; }
-  zoom.value = z = 1;
-  const s = 256 / Math.min(pic.width, pic.height);
-  px = (256 - pic.width * s) / 2; py = (256 - pic.height * s) / 2;
-  crop.hidden = zoom.hidden = false;
-  draw();
-};
-zoom.oninput = () => {
-  const r = zoom.value / z; z = Number(zoom.value);
-  px = 128 - (128 - px) * r; py = 128 - (128 - py) * r;
-  draw();
-};
-crop.onpointerdown = e => { last = e; crop.setPointerCapture(e.pointerId); };
-crop.onpointermove = e => {
-  if (!last) return;
-  const k = 256 / crop.clientWidth;
-  px += (e.clientX - last.clientX) * k; py += (e.clientY - last.clientY) * k;
-  last = e; draw();
-};
-crop.onpointerup = crop.onpointercancel = () => last = null;
-$("pform").addEventListener("reset", clearCrop);
-
-$("editbtn").onclick = () => { $("pform").reset(); $("pmsg").textContent = ""; $("edit").showModal(); };
-$("editclose").onclick = () => $("edit").close();
-$("profile").onclick = () => { location.hash = "my-profile"; };
-$("pform").onsubmit = async e => {
-  e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f));
-  if (!me) { $("pmsg").textContent = "Please log in first."; return; }
-  try {
-    const old = await profileDoc().get();
-    // Keep the current photo unless a new one was picked
-    d.photo = pic ? crop.toDataURL("image/jpeg", .8) : (old.exists && old.data().photo) || "";
-    await profileDoc().set({ ...d, email: fbAuth.currentUser.email }); fill(d);
-    // Show the new photo on products already posted
-    await Promise.all(items.filter(i => i.uid === me).map(({ id, ...p }) => db.collection("products").doc(id).set({ ...p, sellerPhoto: d.photo })));
-    $("edit").close();
-  } catch { $("pmsg").textContent = "Couldn’t save. Try again."; }
-};
-$("logout").onclick = async () => {
-  try { await signOut(fbAuth); location.replace("login.html"); } catch { say("Couldn’t log out."); }
-};
-function showReceived() {
-  const t = !me ? ["Please log in to view your orders."]
-    : allOrders.length ? allOrders.map(o => `${o.qty} × ${o.product} for ${o.buyer} (${o.contact}), ₱${(o.qty * o.price).toFixed(2)} (${statusOf(o)})`)
-    : ["No one has ordered yet."];
-  $("olist").replaceChildren(...t.map(x => el("li", "", x)));
-}
-show();
-db.collection("products").onSnapshot(s => { ready = true; items = s.docs.map(x => ({ ...x.data(), id: x.id })); show(); }, () => { ready = true; show(); });
-db.collection("comments").onSnapshot(s => { comments = s.docs.map(x => ({ ...x.data(), id: x.id, dev: true })); showComments(); }, () => {});
-route();
+  try { pic = await createImageBi
