@@ -63,7 +63,7 @@ function sellerLine(i) {
 }
 function openDetails(i) {
   const parts = [];
-  if (String(i.photo).startsWith("data:image/")) { const m = el("img", "shot"); m.src = i.photo; m.alt = i.name; parts.push(m); }
+  if (String(i.photo).startsWith("data:image/")) { const m = el("img", "shot"); m.src = i.photo; m.alt = i.name; m.style.cursor = "zoom-in"; m.onclick = () => { $("bigimg").src = i.photo; $("bigimg").alt = i.name; $("viewer").showModal(); }; parts.push(m); }
   parts.push(el("h3", "", i.name), el("span", "price", "₱" + i.price), sellerLine(i), el("p", "desc", i.desc || "No description yet."));
   if (i.phone) parts.push(el("p", "", "Contact: " + i.phone));
   if (i.fb) parts.push(el("p", "", "Facebook: " + i.fb));
@@ -81,12 +81,14 @@ function show() {
   const list = items.filter(i => (cat === "All" || i.cat === cat) && (i.name + " " + i.seller).toLowerCase().includes(q));
   $("grid").replaceChildren(...list.map(i => {
     const card = el("article", "item"), pic = el("div", "pic"), info = el("div", "info");
-    if (String(i.photo).startsWith("data:image/")) { const m = el("img"); m.src = i.photo; m.alt = i.name; m.tabIndex = 0; pic.append(m);
-      m.onclick = () => { $("bigimg").src = i.photo; $("bigimg").alt = i.name; $("viewer").showModal(); };
-      m.onkeydown = e => { if (e.key === "Enter") m.click(); }; } else pic.textContent = icons[i.cat] || "🛍️";
+    if (String(i.photo).startsWith("data:image/")) { const m = el("img"); m.src = i.photo; m.alt = i.name; m.style.cursor = "pointer"; pic.append(m); }
+    else pic.textContent = icons[i.cat] || "🛍️";
+    // Tapping anywhere on the card, except its buttons, opens the preview
+    card.style.cursor = "pointer";
+    card.onclick = e => { if (!e.target.closest(".btn")) openDetails(i); };
     const btn = el("button", "btn", "Buy");
     btn.onclick = () => buy(i);
-    const title = el("h3"), more = el("button", "more", i.name); more.type = "button"; more.onclick = () => openDetails(i); title.append(more);
+    const title = el("h3"), more = el("button", "more", i.name); more.type = "button"; title.append(more);
     const n = comments.filter(c => c.pid === i.id).length;
     const cbtn = el("button", "btn alt", n ? `Comments (${n})` : "Comment");
     cbtn.onclick = () => { cpid = i.id; $("cform").reset(); setReply(); $("cmsg").textContent = ""; $("ctitle").textContent = "Comments on " + i.name; showComments(); $("cbox").showModal(); };
@@ -201,10 +203,16 @@ $("cform").onsubmit = async e => {
 const say = t => $("lmsg").textContent = t;
 $("menu").onclick = e => { if (e.target.closest("div>*")) { $("menu").open = false; say(""); } };
 
-$("morders").addEventListener("click", () => { showMyList(); $("my").showModal(); });
+function ordersTab(received) {
+  $("tbuy").setAttribute("aria-pressed", !received); $("tsell").setAttribute("aria-pressed", received);
+  $("mylist").hidden = received; $("olist").hidden = !received;
+}
+$("tbuy").onclick = () => ordersTab(false);
+$("tsell").onclick = () => ordersTab(true);
+$("morders").addEventListener("click", () => { showMyList(); showReceived(); ordersTab(false); $("my").showModal(); });
 
-$("mproducts").addEventListener("click", () => {
-  if (location.hash === "#shop") $("shop").scrollIntoView(); else location.hash = "shop";
+$("mhome").addEventListener("click", () => {
+  history.pushState(null, "", location.pathname); route(); scrollTo(0, 0);
 });
 
 function fill(p) {
@@ -235,7 +243,7 @@ function watch(field, fn) {
 function watchOrders() {
   return [
     watch("buyerId", list => { mine = list; showMyList(); if (location.hash === "#my-profile") myOrders(); }),
-    watch("sellerId", list => { allOrders = list; if (location.hash === "#my-profile") buyers(); })
+    watch("sellerId", list => { allOrders = list; showReceived(); if (location.hash === "#my-profile") buyers(); })
   ];
 }
 function showMyList() {
@@ -392,13 +400,12 @@ $("pform").onsubmit = async e => {
 $("logout").onclick = async () => {
   try { await signOut(fbAuth); location.replace("login.html"); } catch { say("Couldn’t log out."); }
 };
-$("mreceived").addEventListener("click", () => {
-  const list = allOrders.filter(o => me && o.sellerId === me);
-  $("olist").replaceChildren(...(list.length ? list.map(o => `${o.qty} × ${o.product} for ${o.buyer} (${o.contact}), ₱${(o.qty * o.price).toFixed(2)} (${statusOf(o)})`) : ["No one has ordered yet."]).map(t => el("li", "", t)));
-  $("received").showModal();
-});
+function showReceived() {
+  const t = !me ? ["Please log in to view your orders."]
+    : allOrders.length ? allOrders.map(o => `${o.qty} × ${o.product} for ${o.buyer} (${o.contact}), ₱${(o.qty * o.price).toFixed(2)} (${statusOf(o)})`)
+    : ["No one has ordered yet."];
+  $("olist").replaceChildren(...t.map(x => el("li", "", x)));
+}
 show();
 db.collection("products").onSnapshot(s => { ready = true; items = s.docs.map(x => ({ ...x.data(), id: x.id })); show(); }, () => { ready = true; show(); });
-db.collection("comments").onSnapshot(s => { comments = s.docs.map(x => ({ ...x.data(), id: x.id, dev: false })); show(); showComments(); }, () => {});
-db.collection("devreplies").onSnapshot(s => { devs = s.docs.map(x => ({ ...x.data(), id: x.id, dev: true })); showComments(); }, () => {});
-route();
+db.collection("comments").onSnapshot(s => { comments = s.docs.map(x => ({ ...x.data(), i
