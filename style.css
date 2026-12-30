@@ -225,3 +225,6 @@ dialog .notes button{width:100%;text-align:left;color:var(--ink);overflow-wrap:a
 .contact .repo{margin-top:18px;overflow-wrap:anywhere}
 .contact b{display:inline-block;margin-top:6px;padding:8px 16px;border-radius:12px;background:#ffd21f;color:#06245c}
 .contact b:empty{min-width:180px;height:40px;vertical-align:middle}
+
+/* Space between the products and About */
+#about{margin-top:80px}
