@@ -130,3 +130,22 @@ nav{gap:8px}
 .phead{gap:14px;padding:18px}
 }
 @media(max-width:520px){.wide{display:none}}
+
+.face{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+#avatar{overflow:hidden}
+section.wrap{padding-top:40px}
+body.uploading #sell{padding-top:0}
+#pview{padding-top:20px}
+
+.seller{display:flex;align-items:center;gap:8px}
+.seller .face{width:28px;height:28px;flex:none}
+span.face{display:grid;place-items:center;border-radius:50%;background:var(--yellow);color:#10213f;font-weight:800}
+.more{font:inherit;text-align:left;background:none;border:0;padding:0;color:inherit;cursor:pointer;overflow-wrap:anywhere}
+.more:hover{text-decoration:underline}
+dialog .shot{width:100%;max-height:280px;object-fit:contain;border-radius:12px;background:var(--sky);margin-bottom:12px}
+dialog .price{display:inline-block;margin:0 0 12px}
+dialog .desc{white-space:pre-line;margin:8px 0}
+dialog>.btn,dialog>button:not([class]){width:100%;margin-top:8px}
+.status{display:inline-block;padding:1px 10px;border-radius:99px;font-size:.78rem;font-weight:700;background:var(--sky);color:var(--ink)}
+.status.Ready{background:var(--yellow);color:#10213f}
+.status.Completed{background:#1f7a45;color:#fff}
