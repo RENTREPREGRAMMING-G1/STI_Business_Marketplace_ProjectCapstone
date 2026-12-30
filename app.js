@@ -171,7 +171,9 @@ $("upload").onclick = () => { $("msg").textContent = ""; location.hash = "upload
 let comments = [], cpid, me = null;
 let devs = [], parent = "";
 
+let replyUid = "";
 function setReply(c) {
+  replyUid = c?.uid || "";
   parent = c ? c.parent || c.id : "";
   $("replying").textContent = c ? "Replying to " + c.name : "";
   $("noreply").hidden = !c;
@@ -210,6 +212,21 @@ function row(c) {
     box.value = "@" + c.name + " "; box.focus();
   };
   meta.append(el("span", "", ago(c.id)), btn);
+  const owner = items.find(i => i.id === c.pid)?.uid;
+  const parentUid = c.parent && comments.find(x => x.id === c.parent)?.uid;
+  if (me && !c.dev && [c.uid, owner, parentUid].includes(me)) {
+    const del = el("button", "reply", "Delete"); del.type = "button";
+    del.onclick = async () => {
+      if (!await ask()) return;
+      try {
+        // Replies go first, then the comment itself
+        for (const r of comments.filter(x => x.parent === c.id)) await db.collection("comments").doc(r.id).delete();
+        await db.collection("comments").doc(c.id).delete();
+        setReply(); $("cmsg").textContent = "Deleted.";
+      } catch { $("cmsg").textContent = "Couldn’t delete the comment."; }
+    };
+    meta.append(del);
+  }
   body.append(bubble, meta); line.append(face, body); li.append(line);
   return li;
 }
@@ -253,10 +270,55 @@ $("cclose").onclick = () => $("cbox").close();
 $("cform").onsubmit = async e => {
   e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f));
   try {
+    const to = new Map(), product = items.find(i => i.id === cpid);
+    // Mentioned people first, so a direct reply replaces the message
+    if (product?.uid && d.text.includes("@" + product.seller)) to.set(product.uid, "mentioned you");
+    for (const c of thread()) if (c.uid && d.text.includes("@" + c.name)) to.set(c.uid, "mentioned you");
+    if (replyUid) to.set(replyUid, "replied to your comment");
+    else if (!parent && product?.uid) to.set(product.uid, "commented on your product");
+    to.delete(me);
     await save("comments", { ...d, pid: cpid, parent, uid: me, photo: await thumb(myPhoto) });
+    for (const [uid, action] of to) {
+      save("notifications", { to: uid, from: me, name: d.name, action, pid: cpid, text: d.text.slice(0, 100) }).catch(e => console.error("notify:", e));
+    }
     f.reset(); setReply(); $("cmsg").textContent = "Posted.";
   } catch { $("cmsg").textContent = "Couldn’t post the comment. Try again."; }
 };
+
+// Notifications for replies, mentions and new comments
+let notes = [];
+const noteBtn = el("button", "", "🔔 Notifications"); noteBtn.type = "button";
+$("morders").before(noteBtn);
+const noteBox = el("dialog"); document.body.append(noteBox);
+
+function openComments(pid) {
+  const product = items.find(i => i.id === pid);
+  if (!product) return;
+  cpid = pid; $("cform").reset(); setReply(); $("cmsg").textContent = "";
+  $("ctitle").textContent = "Comments on " + product.name; showComments(); $("cbox").showModal();
+}
+function showNotes() {
+  noteBtn.textContent = "🔔 Notifications" + (notes.length ? ` (${notes.length})` : "");
+  $("menu").classList.toggle("unread", notes.length > 0);
+  const list = el("ul", "notes");
+  for (const n of [...notes].sort((a, b) => b.id.localeCompare(a.id))) {
+    const li = el("li"), open = el("button", "", `${n.name} ${n.action}: “${n.text}” · ${ago(n.id)}`);
+    open.type = "button";
+    open.onclick = () => {
+      noteBox.close(); openComments(n.pid);
+      db.collection("notifications").doc(n.id).delete().catch(e => console.error("notify:", e));
+    };
+    li.append(open); list.append(li);
+  }
+  if (!notes.length) list.append(el("li", "", me ? "No new notifications." : "Please log in to see notifications."));
+  const close = el("button", "", "Close"); close.type = "button"; close.onclick = () => noteBox.close();
+  noteBox.replaceChildren(el("h3", "", "Notifications"), list, close);
+}
+noteBtn.onclick = () => { showNotes(); noteBox.showModal(); };
+function watchNotes() {
+  return onSnapshot(query(collection(firestore, "notifications"), where("to", "==", me)),
+    s => { notes = s.docs.map(x => ({ ...x.data(), id: x.id })); showNotes(); }, e => console.error("notifications:", e));
+}
 
 const say = t => $("lmsg").textContent = t;
 $("menu").onclick = e => { if (e.target.closest("div>*")) { $("menu").open = false; say(""); } };
@@ -313,7 +375,9 @@ function showMyList() {
 onAuthStateChanged(fbAuth, async user => {
   authReady = true;
   stops.forEach(stop => stop()); stops = [];
-  allOrders = []; mine = []; myPhoto = "";
+  allOrders = []; mine = []; myPhoto = ""; notes = []; showNotes();
+  me = user?.emailVerified ? user.uid : null;
+  showNotes();
   // Unverified accounts are treated as logged out
   if (!user || !user.emailVerified) {
     me = null;
@@ -326,7 +390,7 @@ onAuthStateChanged(fbAuth, async user => {
   $("logout").hidden = false;
   $("login").hidden = true;
   fill({ name: user.displayName || user.email.split("@")[0] });
-  stops = watchOrders();
+  stops = [...watchOrders(), watchNotes()];
   try { const saved = await profileDoc().get(); if (saved.exists) fill(saved.data()); } catch (e) { console.error("profile:", e); }
   $("pemail").textContent = user.email;
   show();
