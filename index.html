@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>STI Business Marketplace</title>
-<meta name="claude:search" content="Main page for STI Business Marketplace, a campus online shop for student businesses. Visitors upload products, search, filter and order them. Blue and yellow design with price-tag style product cards.">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -12,12 +11,11 @@
 <header>
 <nav class="wrap" aria-label="Main">
 <details id="menu"><summary aria-label="Menu">☰</summary><div>
-<button type="button" id="morders">Orders</button>
-<button type="button" id="mreceived">Orders received</button>
-<button type="button" id="mproducts">Products</button>
-<a href="#about">About</a>
-<a href="login.html" id="login">Sign in / Log in</a>
-<button type="button" id="logout" hidden>Log out</button>
+<button type="button" id="mhome">🏠 Home</button>
+<button type="button" id="morders">📦 Orders</button>
+<a href="#about">ℹ️ About</a>
+<a href="login.html" id="login">🔑 Sign in / Log in</a>
+<button type="button" id="logout" hidden>🚪 Log out</button>
 </div></details>
 
 <b><a href="#top">STI Business Marketplace</a></b>
@@ -50,13 +48,13 @@
 <p id="cmsg" role="status"></p>
 </form></dialog>
 <dialog id="my" aria-labelledby="mytitle"><form method="dialog">
-<h3 id="mytitle">My orders</h3>
+<h3 id="mytitle">Orders</h3>
+<div class="chips" style="margin:0">
+<button type="button" id="tbuy" aria-pressed="true">🛒 My orders</button>
+<button type="button" id="tsell" aria-pressed="false">📥 Received</button>
+</div>
 <ul id="mylist"></ul>
-<button class="btn">Close</button>
-</form></dialog>
-<dialog id="received" aria-labelledby="rtitle"><form method="dialog">
-<h3 id="rtitle">Orders received</h3>
-<ul id="olist"></ul>
+<ul id="olist" hidden></ul>
 <button class="btn">Close</button>
 </form></dialog>
 <dialog id="editp" aria-labelledby="eptitle"><form id="epform">
