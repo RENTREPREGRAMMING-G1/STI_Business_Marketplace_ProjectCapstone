@@ -66,6 +66,7 @@ function openDetails(i) {
   if (String(i.photo).startsWith("data:image/")) { const m = el("img", "shot"); m.src = i.photo; m.alt = i.name; parts.push(m); }
   parts.push(el("h3", "", i.name), el("span", "price", "₱" + i.price), sellerLine(i), el("p", "desc", i.desc || "No description yet."));
   if (i.phone) parts.push(el("p", "", "Contact: " + i.phone));
+  if (i.fb) parts.push(el("p", "", "Facebook: " + i.fb));
   if (!me || i.uid !== me) {
     const b = el("button", "btn", "Buy"); b.type = "button";
     b.onclick = () => { details.close(); if (authReady && !me) location.href = "login.html"; else buy(i); };
@@ -89,13 +90,13 @@ function show() {
     const n = comments.filter(c => c.pid === i.id).length;
     const cbtn = el("button", "btn alt", n ? `Comments (${n})` : "Comment");
     cbtn.onclick = () => { cpid = i.id; $("cform").reset(); setReply(); $("cmsg").textContent = ""; $("ctitle").textContent = "Comments on " + i.name; showComments(); $("cbox").showModal(); };
-    info.append(title, sellerLine(i), ...(i.phone ? [el("p", "", "Contact: " + i.phone)] : []), el("span", "price", "₱" + i.price), btn, cbtn);
+    info.append(title, sellerLine(i), ...(i.phone ? [el("p", "", "Contact: " + i.phone)] : []), ...(i.fb ? [el("p", "", "Facebook: " + i.fb)] : []), el("span", "price", "₱" + i.price), btn, cbtn);
     card.append(pic, info);
     if (me && i.uid === me) {
       btn.textContent = "Edit";
       btn.onclick = () => {
         editing = i; const f = $("epform"); f.reset(); $("epmsg").textContent = "";
-        for (const k of ["name", "seller", "price", "phone", "cat", "desc"]) f.elements[k].value = i[k] || "";
+        for (const k of ["name", "seller", "price", "phone", "fb", "cat", "desc"]) f.elements[k].value = i[k] || "";
         if (!f.elements.cat.value) f.elements.cat.value = "Food";
         $("editp").showModal();
       };
