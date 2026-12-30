@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDTLsedaoOeVJT2u3qWYfR4-LFr2wDXwzs",
@@ -127,10 +127,8 @@ $("order").onsubmit = async e => {
   e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
   if (!me) { $("omsg").textContent = "Please log in first."; return; }
   try {
-    const ref = db.collection("orders").doc(me);
-    const old = await ref.get(), list = old.exists ? [...old.data().list] : [];
-    list.push({ ...d, product: picked.name, seller: picked.seller, price: picked.price, sellerId: picked.uid || "" });
-    await ref.set({ list }); $("omsg").textContent = "Order placed.";
+    await save("orders", { ...d, buyerId: me, sellerId: picked.uid || "", productId: picked.id, product: picked.name, seller: picked.seller, price: picked.price });
+    $("omsg").textContent = "Order placed.";
   } catch { $("omsg").textContent = "Couldn’t place the order. Try again."; }
 };
 
@@ -170,15 +168,7 @@ $("cform").onsubmit = async e => {
 const say = t => $("lmsg").textContent = t;
 $("menu").onclick = e => { if (e.target.closest("div>*")) { $("menu").open = false; say(""); } };
 
-$("morders").addEventListener("click", async () => {
-  const lines = t => $("mylist").replaceChildren(...t.map(x => el("li", "", x)));
-  lines(["Loading…"]); $("my").showModal();
-  if (!me) { lines(["Please log in to view your orders."]); return; }
-  try {
-    const s = await db.collection("orders").doc(me).get(), list = s.exists ? s.data().list : [];
-    lines(list.length ? list.map(o => `${o.qty} × ${o.product} from ${o.seller}, ₱${(o.qty * o.price).toFixed(2)}`) : ["You haven’t ordered anything yet."]);
-  } catch { lines(["Couldn’t load your orders. Try again."]); }
-});
+$("morders").addEventListener("click", () => { showMyList(); $("my").showModal(); });
 
 $("mproducts").addEventListener("click", () => {
   if (location.hash === "#shop") $("shop").scrollIntoView(); else location.hash = "shop";
@@ -198,17 +188,28 @@ addEventListener("click", e => {
   }
 }, true);
 
-let authReady = false, stopOrders;
+let authReady = false, stops = [], mine = [];
+// Only asks Firestore for orders where this user is the buyer or the seller
+function watch(field, fn) {
+  return onSnapshot(query(collection(firestore, "orders"), where(field, "==", me)),
+    s => fn(s.docs.map(x => ({ ...x.data(), id: x.id }))), e => console.error("orders:", e));
+}
 function watchOrders() {
-  return db.collection("orders").onSnapshot(s => {
-    allOrders = s.docs.flatMap(x => (x.data().list || []).map((o, n) => ({ ...o, bid: x.id, n })));
-    if (location.hash === "#my-profile") route();
-  }, e => console.error("orders:", e));
+  return [
+    watch("buyerId", list => { mine = list; showMyList(); if (location.hash === "#my-profile") myOrders(); }),
+    watch("sellerId", list => { allOrders = list; if (location.hash === "#my-profile") buyers(); })
+  ];
+}
+function showMyList() {
+  const t = !me ? ["Please log in to view your orders."]
+    : mine.length ? mine.map(o => `${o.qty} × ${o.product} from ${o.seller}, ₱${(o.qty * o.price).toFixed(2)}`)
+    : ["You haven’t ordered anything yet."];
+  $("mylist").replaceChildren(...t.map(x => el("li", "", x)));
 }
 onAuthStateChanged(fbAuth, async user => {
   authReady = true;
-  if (stopOrders) { stopOrders(); stopOrders = null; }
-  allOrders = [];
+  stops.forEach(stop => stop()); stops = [];
+  allOrders = []; mine = [];
   // Unverified accounts are treated as logged out
   if (!user || !user.emailVerified) {
     me = null;
@@ -221,7 +222,7 @@ onAuthStateChanged(fbAuth, async user => {
   $("logout").hidden = false;
   $("login").hidden = true;
   fill({ name: user.displayName || user.email.split("@")[0] });
-  stopOrders = watchOrders();
+  stops = watchOrders();
   try { const saved = await profileDoc().get(); if (saved.exists) fill(saved.data()); } catch (e) { console.error("profile:", e); }
   $("pemail").textContent = user.email;
   show();
@@ -232,41 +233,31 @@ function ask() {
   const d = $("sure"); d.returnValue = ""; d.showModal();
   return new Promise(res => d.addEventListener("close", () => res(d.returnValue === "yes"), { once: true }));
 }
-function myOrders(list) {
-  $("porders").replaceChildren(...list.map((o, n) => {
+const removeOrder = id => db.collection("orders").doc(id).delete();
+function orderButton(li, label, id) {
+  const btn = el("button", "btn", label); btn.type = "button";
+  btn.onclick = async () => {
+    if (!await ask()) return;
+    btn.disabled = true;
+    try { await removeOrder(id); } catch { btn.disabled = false; btn.textContent = "Try again"; }
+  };
+  li.append(btn, " ");
+}
+function myOrders() {
+  $("porders").replaceChildren(...mine.map(o => {
     const li = el("li", "", `${o.qty} × ${o.product} from ${o.seller} `);
-    for (const label of ["Received", "Cancel"]) {
-      const btn = el("button", "btn", label); btn.type = "button";
-      btn.onclick = async () => {
-        if (!await ask()) return;
-        li.querySelectorAll("button").forEach(b => b.disabled = true);
-        try {
-          const ref = db.collection("orders").doc(me), d = await ref.get(), left = d.data().list.filter((x, i) => i !== n);
-          await ref.set({ list: left }); myOrders(left);
-        } catch { li.querySelectorAll("button").forEach(b => b.disabled = false); btn.textContent = "Try again"; }
-      };
-      li.append(btn, " ");
-    }
+    for (const label of ["Received", "Cancel"]) orderButton(li, label, o.id);
     return li;
   }));
-  if (!list.length) $("porders").append(el("li", "", "No orders yet."));
+  if (!mine.length) $("porders").append(el("li", "", "No orders yet."));
 }
 function buyers() {
-  const list = allOrders.filter(o => me && o.sellerId === me);
-  $("pbuyers").replaceChildren(...list.map(o => {
-    const li = el("li", "", `${o.buyer} (${o.contact}) ordered ${o.qty} × ${o.product} `), btn = el("button", "btn", "Done");
-    btn.type = "button";
-    btn.onclick = async () => {
-      if (!await ask()) return;
-      btn.disabled = true;
-      try {
-        const ref = db.collection("orders").doc(o.bid), d = await ref.get();
-        await ref.set({ list: d.data().list.filter((x, n) => n !== o.n) });
-      } catch { btn.disabled = false; btn.textContent = "Try again"; }
-    };
-    li.append(btn); return li;
+  $("pbuyers").replaceChildren(...allOrders.map(o => {
+    const li = el("li", "", `${o.buyer} (${o.contact}) ordered ${o.qty} × ${o.product} `);
+    orderButton(li, "Done", o.id);
+    return li;
   }));
-  if (!list.length) $("pbuyers").append(el("li", "", "No one has ordered yet."));
+  if (!allOrders.length) $("pbuyers").append(el("li", "", "No one has ordered yet."));
 }
 const profileDoc = () => db.collection("users").doc(me);
 const rows = (id, list, empty) => $(id).replaceChildren(...(list.length ? list : [empty]).map(t => el("li", "", t)));
@@ -283,8 +274,7 @@ async function route() {
   if (!me) { rows("porders", [], "Your profile isn’t available in this view."); return; }
   try {
     const p = await profileDoc().get(); if (p.exists) fill(p.data());
-    const o = await db.collection("orders").doc(me).get();
-    myOrders(o.exists ? o.data().list : []);
+    myOrders();
   } catch { rows("porders", [], "Couldn’t load your profile."); }
 }
 addEventListener("hashchange", route);
