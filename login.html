@@ -17,6 +17,7 @@ input:not([type="checkbox"]){width:100%;padding:10px;font:inherit;border:2px sol
 .showpw{display:flex;align-items:center;gap:8px;font-size:.92rem;color:#334155;cursor:pointer;user-select:none}
 .showpw input{width:auto;margin:0;accent-color:#0b3d91;cursor:pointer}
 .go{padding:12px;font:inherit;font-weight:700;background:#ffd21f;border:0;border-radius:6px;cursor:pointer}
+.go:disabled{opacity:.6}
 a{display:block;margin-top:16px;text-align:center;color:#0b3d91}
 [hidden]{display:none}
 </style>
@@ -43,9 +44,8 @@ a{display:block;margin-top:16px;text-align:center;color:#0b3d91}
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-  import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-
-  import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+  import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, sendEmailVerification, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+  import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyDTLsedaoOeVJT2u3qWYfR4-LFr2wDXwzs",
@@ -65,6 +65,15 @@ a{display:block;margin-top:16px;text-align:center;color:#0b3d91}
   const f = document.querySelector("form");
   const showpw = $("showpw");
   let signing = false;
+
+  const errors = {
+    "auth/email-already-in-use": "That email already has an account. Log in instead.",
+    "auth/invalid-email": "Enter a complete email address, like name@gmail.com.",
+    "auth/invalid-credential": "Wrong email or password.",
+    "auth/weak-password": "Choose a stronger password.",
+    "auth/too-many-requests": "Too many tries. Wait a few minutes, then try again.",
+    "auth/network-request-failed": "No connection. Check your internet and try again."
+  };
 
   function syncPasswordVisibility() {
     const type = showpw.checked ? "text" : "password";
@@ -95,6 +104,46 @@ a{display:block;margin-top:16px;text-align:center;color:#0b3d91}
   $("tlogin").onclick = () => mode(false);
   $("tsign").onclick = () => mode(true);
 
+  async function signUp(data) {
+    const { user } = await createUserWithEmailAndPassword(auth, data.email, data.password);
+    let note = "We sent a link to " + data.email + ". Open it (check Spam too), then log in.";
+    try {
+      await updateProfile(user, { displayName: data.name.trim() });
+      await sendEmailVerification(user);
+    } catch {
+      note = "Account created, but the email may not have been sent. Log in to get a new link.";
+    }
+    await signOut(auth);
+    mode(false);
+    f.elements.email.value = data.email;
+    $("msg").textContent = note;
+  }
+
+  async function logIn(data) {
+    const { user } = await signInWithEmailAndPassword(auth, data.email, data.password);
+    if (!user.emailVerified) {
+      try {
+        await sendEmailVerification(user);
+        $("msg").textContent = "Verify your email first. We sent you a new link (check Spam too).";
+      } catch {
+        $("msg").textContent = "Verify your email first. Use the link we already sent you.";
+      }
+      await signOut(auth);
+      return;
+    }
+    // Create the profile on the first verified log in
+    try {
+      const ref = doc(firestore, "users", user.uid);
+      if (!(await getDoc(ref)).exists()) {
+        await setDoc(ref, { name: user.displayName || "", email: user.email, phone: "" });
+      }
+    } catch (err) {
+      console.error("profile:", err);
+    }
+    $("msg").textContent = "Login successful!";
+    setTimeout(() => (location.href = "index.html"), 1000);
+  }
+
   f.onsubmit = async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(f));
@@ -105,29 +154,13 @@ a{display:block;margin-top:16px;text-align:center;color:#0b3d91}
     }
 
     $("msg").textContent = "Please wait...";
-
+    $("go").disabled = true;
     try {
-      if (signing) {
-        const userCred = await createUserWithEmailAndPassword(auth, data.email, data.password);
-        if (data.name && data.name.trim()) {
-          await updateProfile(userCred.user, { displayName: data.name.trim() });
-        }
-        try {
-          await setDoc(doc(firestore, "users", userCred.user.uid), { name: (data.name || "").trim(), email: data.email, phone: "" });
-        } catch (err) {
-          $("msg").textContent = "Account created, but Firestore didn't save: " + err.message;
-          return;
-        }
-        $("msg").textContent = "Account created!";
-        setTimeout(() => (location.href = "index.html"), 1000);
-      } else {
-        await signInWithEmailAndPassword(auth, data.email, data.password);
-        $("msg").textContent = "Login successful!";
-        setTimeout(() => (location.href = "index.html"), 1000);
-      }
+      await (signing ? signUp(data) : logIn(data));
     } catch (error) {
-      $("msg").textContent = error.message;
+      $("msg").textContent = errors[error.code] || error.message;
     }
+    $("go").disabled = false;
   };
 </script>
 </body>
