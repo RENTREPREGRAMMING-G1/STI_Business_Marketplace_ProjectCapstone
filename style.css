@@ -149,3 +149,17 @@ dialog>.btn,dialog>button:not([class]){width:100%;margin-top:8px}
 .status{display:inline-block;padding:1px 10px;border-radius:99px;font-size:.78rem;font-weight:700;background:var(--sky);color:var(--ink)}
 .status.Ready{background:var(--yellow);color:#10213f}
 .status.Completed{background:#1f7a45;color:#fff}
+
+#clist{list-style:none;padding:0}
+#clist ul{list-style:none;padding-left:42px;margin-top:8px}
+.cline{display:flex;gap:8px;align-items:flex-start}
+.cface{width:34px;height:34px;flex:none;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:var(--yellow);color:#10213f;font-weight:800}
+.cbody{min-width:0}
+.bubble{display:inline-block;background:var(--sky);border-radius:18px;padding:8px 14px;overflow-wrap:anywhere;line-height:1.4}
+.bubble b{display:block;font-size:.85rem}
+.ctext{white-space:pre-line}
+.mention{color:var(--link);font-weight:700}
+.cmeta{display:flex;gap:14px;padding:2px 14px;font-size:.78rem;color:var(--mute)}
+.cmeta .reply{font-size:.78rem;font-weight:700;text-decoration:none;color:var(--mute);padding:0}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+dialog .tags button{padding:4px 12px;border-radius:99px}
