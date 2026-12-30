@@ -416,4 +416,56 @@ photoInput.onchange = async () => {
   clearCrop();
   const file = photoInput.files[0];
   if (!file) return;
-  try { pic = await createImageBi
+  try { pic = await createImageBitmap(file); }
+  catch { $("pmsg").textContent = "Couldn’t open that photo."; return; }
+  zoom.value = z = 1;
+  const s = 256 / Math.min(pic.width, pic.height);
+  px = (256 - pic.width * s) / 2; py = (256 - pic.height * s) / 2;
+  crop.hidden = zoom.hidden = false;
+  draw();
+};
+zoom.oninput = () => {
+  const r = zoom.value / z; z = Number(zoom.value);
+  px = 128 - (128 - px) * r; py = 128 - (128 - py) * r;
+  draw();
+};
+crop.onpointerdown = e => { last = e; crop.setPointerCapture(e.pointerId); };
+crop.onpointermove = e => {
+  if (!last) return;
+  const k = 256 / crop.clientWidth;
+  px += (e.clientX - last.clientX) * k; py += (e.clientY - last.clientY) * k;
+  last = e; draw();
+};
+crop.onpointerup = crop.onpointercancel = () => last = null;
+$("pform").addEventListener("reset", clearCrop);
+
+$("editbtn").onclick = () => { $("pform").reset(); $("pmsg").textContent = ""; $("edit").showModal(); };
+$("editclose").onclick = () => $("edit").close();
+$("profile").onclick = () => { location.hash = "my-profile"; };
+$("pform").onsubmit = async e => {
+  e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f));
+  if (!me) { $("pmsg").textContent = "Please log in first."; return; }
+  try {
+    const old = await profileDoc().get();
+    // Keep the current photo unless a new one was picked
+    d.photo = pic ? crop.toDataURL("image/jpeg", .8) : (old.exists && old.data().photo) || "";
+    await profileDoc().set({ ...d, email: fbAuth.currentUser.email }); fill(d);
+    // Show the new photo on products already posted
+    await Promise.all(items.filter(i => i.uid === me).map(({ id, ...p }) => db.collection("products").doc(id).set({ ...p, sellerPhoto: d.photo })));
+    $("edit").close();
+  } catch { $("pmsg").textContent = "Couldn’t save. Try again."; }
+};
+$("logout").onclick = async () => {
+  try { await signOut(fbAuth); location.replace("login.html"); } catch { say("Couldn’t log out."); }
+};
+function showReceived() {
+  const t = !me ? ["Please log in to view your orders."]
+    : allOrders.length ? allOrders.map(o => `${o.qty} × ${o.product} for ${o.buyer} (${o.contact}), ₱${(o.qty * o.price).toFixed(2)} (${statusOf(o)})`)
+    : ["No one has ordered yet."];
+  $("olist").replaceChildren(...t.map(x => el("li", "", x)));
+}
+show();
+db.collection("products").onSnapshot(s => { ready = true; items = s.docs.map(x => ({ ...x.data(), id: x.id })); show(); }, () => { ready = true; show(); });
+db.collection("comments").onSnapshot(s => { comments = s.docs.map(x => ({ ...x.data(), id: x.id, dev: false })); show(); showComments(); }, () => {});
+db.collection("devreplies").onSnapshot(s => { devs = s.docs.map(x => ({ ...x.data(), id: x.id, dev: true })); showComments(); }, () => {});
+route();
