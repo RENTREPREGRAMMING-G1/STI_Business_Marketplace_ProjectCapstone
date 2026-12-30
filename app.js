@@ -206,10 +206,11 @@ function watchOrders() {
   }, e => console.error("orders:", e));
 }
 onAuthStateChanged(fbAuth, async user => {
-authReady = true;
-if (stopOrders) { stopOrders(); stopOrders = null; }
-allOrders = [];
-  if (!user) {
+  authReady = true;
+  if (stopOrders) { stopOrders(); stopOrders = null; }
+  allOrders = [];
+  // Unverified accounts are treated as logged out
+  if (!user || !user.emailVerified) {
     me = null;
     $("login").hidden = false;
     $("logout").hidden = true;
@@ -218,90 +219,90 @@ allOrders = [];
   }
   me = user.uid;
   $("logout").hidden = false;
-$("login").hidden = true;
-fill({ name: user.displayName || user.email.split("@")[0] });
-stopOrders = watchOrders();
-try { const saved = await profileDoc().get(); if (saved.exists) fill(saved.data()); } catch (e) { console.error("profile:", e); }
-$("pemail").textContent = user.email;
-show();
-route();
+  $("login").hidden = true;
+  fill({ name: user.displayName || user.email.split("@")[0] });
+  stopOrders = watchOrders();
+  try { const saved = await profileDoc().get(); if (saved.exists) fill(saved.data()); } catch (e) { console.error("profile:", e); }
+  $("pemail").textContent = user.email;
+  show();
+  route();
 });
 let allOrders = [];
 function ask() {
-const d = $("sure"); d.returnValue = ""; d.showModal();
-return new Promise(res => d.addEventListener("close", () => res(d.returnValue === "yes"), { once: true }));
+  const d = $("sure"); d.returnValue = ""; d.showModal();
+  return new Promise(res => d.addEventListener("close", () => res(d.returnValue === "yes"), { once: true }));
 }
 function myOrders(list) {
-$("porders").replaceChildren(...list.map((o, n) => {
-const li = el("li", "", `${o.qty} × ${o.product} from ${o.seller} `);
-for (const label of ["Received", "Cancel"]) {
-const btn = el("button", "btn", label); btn.type = "button";
-btn.onclick = async () => {
-if (!await ask()) return;
-li.querySelectorAll("button").forEach(b => b.disabled = true);
-try {
-const ref = db.collection("orders").doc(me), d = await ref.get(), left = d.data().list.filter((x, i) => i !== n);
-await ref.set({ list: left }); myOrders(left);
-} catch { li.querySelectorAll("button").forEach(b => b.disabled = false); btn.textContent = "Try again"; }
-};
-li.append(btn, " ");
-}
-return li;
-}));
-if (!list.length) $("porders").append(el("li", "", "No orders yet."));
+  $("porders").replaceChildren(...list.map((o, n) => {
+    const li = el("li", "", `${o.qty} × ${o.product} from ${o.seller} `);
+    for (const label of ["Received", "Cancel"]) {
+      const btn = el("button", "btn", label); btn.type = "button";
+      btn.onclick = async () => {
+        if (!await ask()) return;
+        li.querySelectorAll("button").forEach(b => b.disabled = true);
+        try {
+          const ref = db.collection("orders").doc(me), d = await ref.get(), left = d.data().list.filter((x, i) => i !== n);
+          await ref.set({ list: left }); myOrders(left);
+        } catch { li.querySelectorAll("button").forEach(b => b.disabled = false); btn.textContent = "Try again"; }
+      };
+      li.append(btn, " ");
+    }
+    return li;
+  }));
+  if (!list.length) $("porders").append(el("li", "", "No orders yet."));
 }
 function buyers() {
-const list = allOrders.filter(o => me && o.sellerId === me);
-$("pbuyers").replaceChildren(...list.map(o => {
-const li = el("li", "", `${o.buyer} (${o.contact}) ordered ${o.qty} × ${o.product} `), btn = el("button", "btn", "Done");
-btn.type = "button";
-btn.onclick = async () => {
-if (!await ask()) return;
-btn.disabled = true;
-try {
-const ref = db.collection("orders").doc(o.bid), d = await ref.get();
-await ref.set({ list: d.data().list.filter((x, n) => n !== o.n) });
-} catch { btn.disabled = false; btn.textContent = "Try again"; }
-};
-li.append(btn); return li;
-}));
-if (!list.length) $("pbuyers").append(el("li", "", "No one has ordered yet."));
+  const list = allOrders.filter(o => me && o.sellerId === me);
+  $("pbuyers").replaceChildren(...list.map(o => {
+    const li = el("li", "", `${o.buyer} (${o.contact}) ordered ${o.qty} × ${o.product} `), btn = el("button", "btn", "Done");
+    btn.type = "button";
+    btn.onclick = async () => {
+      if (!await ask()) return;
+      btn.disabled = true;
+      try {
+        const ref = db.collection("orders").doc(o.bid), d = await ref.get();
+        await ref.set({ list: d.data().list.filter((x, n) => n !== o.n) });
+      } catch { btn.disabled = false; btn.textContent = "Try again"; }
+    };
+    li.append(btn); return li;
+  }));
+  if (!list.length) $("pbuyers").append(el("li", "", "No one has ordered yet."));
 }
 const profileDoc = () => db.collection("users").doc(me);
 const rows = (id, list, empty) => $(id).replaceChildren(...(list.length ? list : [empty]).map(t => el("li", "", t)));
 async function route() {
-const on = location.hash === "#my-profile";
-document.body.classList.toggle("profiling", on); $("pview").hidden = !on;
-const up = location.hash === "#upload-product";
-document.body.classList.toggle("uploading", up); $("sell").hidden = !up;
-if (up) { scrollTo(0, 0); return; }
-if (!on) { const t = location.hash && $(location.hash.slice(1)); if (t) t.scrollIntoView(); return; }
-scrollTo(0, 0); $("pmsg").textContent = "";
-buyers();
-rows("pproducts", items.filter(i => me && i.uid === me).map(i => i.name + ", ₱" + i.price), "No products yet.");
-if (!me) { rows("porders", [], "Your profile isn’t available in this view."); return; }
-try {
-const p = await profileDoc().get(); if (p.exists) fill(p.data());
-const o = await db.collection("orders").doc(me).get();
-myOrders(o.exists ? o.data().list : []);
-} catch { rows("porders", [], "Couldn’t load your profile."); }
+  const on = location.hash === "#my-profile";
+  document.body.classList.toggle("profiling", on); $("pview").hidden = !on;
+  const up = location.hash === "#upload-product";
+  document.body.classList.toggle("uploading", up); $("sell").hidden = !up;
+  if (up) { scrollTo(0, 0); return; }
+  if (!on) { const t = location.hash && $(location.hash.slice(1)); if (t) t.scrollIntoView(); return; }
+  scrollTo(0, 0); $("pmsg").textContent = "";
+  buyers();
+  rows("pproducts", items.filter(i => me && i.uid === me).map(i => i.name + ", ₱" + i.price), "No products yet.");
+  if (!me) { rows("porders", [], "Your profile isn’t available in this view."); return; }
+  try {
+    const p = await profileDoc().get(); if (p.exists) fill(p.data());
+    const o = await db.collection("orders").doc(me).get();
+    myOrders(o.exists ? o.data().list : []);
+  } catch { rows("porders", [], "Couldn’t load your profile."); }
 }
 addEventListener("hashchange", route);
 $("editbtn").onclick = () => { $("pform").reset(); $("pmsg").textContent = ""; $("edit").showModal(); };
 $("editclose").onclick = () => $("edit").close();
 $("profile").onclick = () => { location.hash = "my-profile"; };
 $("pform").onsubmit = async e => {
-e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f));
-if (!me) { $("pmsg").textContent = "Please log in first."; return; }
-try { await profileDoc().set({ ...d, email: fbAuth.currentUser.email }); fill(d); $("edit").close(); } catch { $("pmsg").textContent = "Couldn’t save. Try again."; }
+  e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f));
+  if (!me) { $("pmsg").textContent = "Please log in first."; return; }
+  try { await profileDoc().set({ ...d, email: fbAuth.currentUser.email }); fill(d); $("edit").close(); } catch { $("pmsg").textContent = "Couldn’t save. Try again."; }
 };
 $("logout").onclick = async () => {
-try { await signOut(fbAuth); location.replace("login.html"); } catch { say("Couldn’t log out."); }
+  try { await signOut(fbAuth); location.replace("login.html"); } catch { say("Couldn’t log out."); }
 };
 $("mreceived").addEventListener("click", () => {
-const list = allOrders.filter(o => me && o.sellerId === me);
-$("olist").replaceChildren(...(list.length ? list.map(o => `${o.qty} × ${o.product} for ${o.buyer} (${o.contact}), ₱${(o.qty * o.price).toFixed(2)}`) : ["No one has ordered yet."]).map(t => el("li", "", t)));
-$("received").showModal();
+  const list = allOrders.filter(o => me && o.sellerId === me);
+  $("olist").replaceChildren(...(list.length ? list.map(o => `${o.qty} × ${o.product} for ${o.buyer} (${o.contact}), ₱${(o.qty * o.price).toFixed(2)}`) : ["No one has ordered yet."]).map(t => el("li", "", t)));
+  $("received").showModal();
 });
 show();
 db.collection("products").onSnapshot(s => { ready = true; items = s.docs.map(x => ({ ...x.data(), id: x.id })); show(); }, () => { ready = true; show(); });
