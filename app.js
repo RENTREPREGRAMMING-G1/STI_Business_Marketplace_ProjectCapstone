@@ -1,6 +1,6 @@
-import { initializeApp } from "https://gstatic.com";
-import { getAuth, onAuthStateChanged, signOut } from "https://gstatic.com";
-import { getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot } from "https://gstatic.com";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDTLsedaoOeVJT2u3qWYfR4-LFr2wDXwzs",
@@ -53,7 +53,7 @@ function show() {
     const btn = el("button", "btn", "Buy");
     btn.onclick = () => { picked = i; $("order").reset(); $("omsg").textContent = ""; $("what").textContent = i.name + ", ₱" + i.price; $("buy").showModal(); };
     const n = comments.filter(c => c.pid === i.id).length;
-    const cbtn = el("button", "btn alt", n ? Comments (${n}) : "Comment");
+    const cbtn = el("button", "btn alt", n ? `Comments (${n})` : "Comment");
     cbtn.onclick = () => { cpid = i.id; $("cform").reset(); setReply(); $("cmsg").textContent = ""; $("ctitle").textContent = "Comments on " + i.name; showComments(); $("cbox").showModal(); };
     info.append(el("h3", "", i.name), el("p", "", i.seller), ...(i.phone ? [el("p", "", "Contact: " + i.phone)] : []), el("span", "price", "₱" + i.price), btn, cbtn);
     card.append(pic, info);
@@ -174,7 +174,7 @@ $("morders").addEventListener("click", async () => {
   if (!me) { lines(["Please log in to view your orders."]); return; }
   try {
     const s = await db.collection("orders").doc(me).get(), list = s.exists ? s.data().list : [];
-    lines(list.length ? list.map(o => ${o.qty} × ${o.product} from ${o.seller}, ₱${(o.qty * o.price).toFixed(2)}) : ["You haven’t ordered anything yet."]);
+    lines(list.length ? list.map(o => `${o.qty} × ${o.product} from ${o.seller}, ₱${(o.qty * o.price).toFixed(2)}`) : ["You haven’t ordered anything yet."]);
   } catch { lines(["Couldn’t load your orders. Try again."]); }
 });
 
@@ -190,13 +190,23 @@ function fill(p) {
 }
 
 addEventListener("click", e => {
-  if (!me && e.target.closest("#upload,#profile,.item button")) {
+  if (authReady && !me && e.target.closest("#upload,#profile,.item button")) {
     e.stopPropagation();
     location.href = "login.html";
   }
 }, true);
 
+let authReady = false, stopOrders;
+function watchOrders() {
+  return db.collection("orders").onSnapshot(s => {
+    allOrders = s.docs.flatMap(x => (x.data().list || []).map((o, n) => ({ ...o, bid: x.id, n })));
+    if (location.hash === "#my-profile") route();
+  }, e => console.error("orders:", e));
+}
 onAuthStateChanged(fbAuth, async user => {
+authReady = true;
+if (stopOrders) { stopOrders(); stopOrders = null; }
+allOrders = [];
   if (!user) {
     me = null;
     $("login").hidden = false;
@@ -205,12 +215,11 @@ onAuthStateChanged(fbAuth, async user => {
     return;
   }
   me = user.uid;
-  $("local").hidden = false;
   $("logout").hidden = false;
 $("login").hidden = true;
 fill({ name: user.displayName || user.email.split("@")[0] });
-const saved = await profileDoc().get();
-if (saved.exists) fill(saved.data());
+stopOrders = watchOrders();
+try { const saved = await profileDoc().get(); if (saved.exists) fill(saved.data()); } catch (e) { console.error("profile:", e); }
 $("pemail").textContent = user.email;
 show();
 route();
@@ -222,7 +231,7 @@ return new Promise(res => d.addEventListener("close", () => res(d.returnValue ==
 }
 function myOrders(list) {
 $("porders").replaceChildren(...list.map((o, n) => {
-const li = el("li", "", ${o.qty} × ${o.product} from ${o.seller} );
+const li = el("li", "", `${o.qty} × ${o.product} from ${o.seller} `);
 for (const label of ["Received", "Cancel"]) {
 const btn = el("button", "btn", label); btn.type = "button";
 btn.onclick = async () => {
@@ -242,7 +251,7 @@ if (!list.length) $("porders").append(el("li", "", "No orders yet."));
 function buyers() {
 const list = allOrders.filter(o => me && o.sellerId === me);
 $("pbuyers").replaceChildren(...list.map(o => {
-const li = el("li", "", ${o.buyer} (${o.contact}) ordered ${o.qty} × ${o.product} ), btn = el("button", "btn", "Done");
+const li = el("li", "", `${o.buyer} (${o.contact}) ordered ${o.qty} × ${o.product} `), btn = el("button", "btn", "Done");
 btn.type = "button";
 btn.onclick = async () => {
 if (!await ask()) return;
@@ -289,17 +298,13 @@ try { await signOut(fbAuth); location.replace("login.html"); } catch { say("Coul
 };
 $("mreceived").addEventListener("click", () => {
 const list = allOrders.filter(o => me && o.sellerId === me);
-$("olist").replaceChildren(...(list.length ? list.map(o => ${o.qty} × ${o.product} for ${o.buyer} (${o.contact}), ₱${(o.qty * o.price).toFixed(2)}) : ["No one has ordered yet."]).map(t => el("li", "", t)));
+$("olist").replaceChildren(...(list.length ? list.map(o => `${o.qty} × ${o.product} for ${o.buyer} (${o.contact}), ₱${(o.qty * o.price).toFixed(2)}`) : ["No one has ordered yet."]).map(t => el("li", "", t)));
 $("received").showModal();
 });
 show();
 db.collection("products").onSnapshot(s => { ready = true; items = s.docs.map(x => ({ ...x.data(), id: x.id })); show(); }, () => { ready = true; show(); });
 db.collection("comments").onSnapshot(s => { comments = s.docs.map(x => ({ ...x.data(), id: x.id, dev: false })); show(); showComments(); }, () => {});
 db.collection("devreplies").onSnapshot(s => { devs = s.docs.map(x => ({ ...x.data(), id: x.id, dev: true })); showComments(); }, () => {});
-db.collection("orders").onSnapshot(s => {
-allOrders = s.docs.flatMap(x => (x.data().list || []).map((o, n) => ({ ...o, bid: x.id, n })));
-if (location.hash === "#my-profile") route();
-}, () => {});
 route();
 
 

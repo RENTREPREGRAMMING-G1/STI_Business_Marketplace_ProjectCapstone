@@ -42,8 +42,8 @@ a{display:block;margin-top:16px;text-align:center;color:#0b3d91}
 </main>
 
 <script type="module">
-  import { initializeApp } from "https://gstatic.com";
-  import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile } from "https://gstatic.com";
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+  import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyDTLsedaoOeVJT2u3qWYfR4-LFr2wDXwzs",
@@ -109,8 +109,8 @@ a{display:block;margin-top:16px;text-align:center;color:#0b3d91}
         if (data.name && data.name.trim()) {
           await updateProfile(userCred.user, { displayName: data.name.trim() });
         }
-        $("msg").textContent = "Account created! You can now log in.";
-        mode(false);
+        $("msg").textContent = "Account created!";
+        setTimeout(() => (location.href = "index.html"), 1000);
       } else {
         await signInWithEmailAndPassword(auth, data.email, data.password);
         $("msg").textContent = "Login successful!";
