@@ -2,7 +2,6 @@ import { initializeApp } from "https://gstatic.com";
 import { getAuth, onAuthStateChanged, signOut } from "https://gstatic.com";
 import { getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot } from "https://gstatic.com";
 
-// 1. PASTE YOUR FIREBASE CONFIG KEYS HERE
 const firebaseConfig = {
   apiKey: "AIzaSyDTLsedaoOeVJT2u3qWYfR4-LFr2wDXwzs",
   authDomain: "stibusinessmarketplacecapstone.firebaseapp.com",
@@ -23,7 +22,6 @@ let editing;
 const icons = { Food: "🍱", "School supplies": "✏️" };
 let items = [], cat = "All", picked, ready = false;
 
-// Wrapper so all your existing db.collection(...) calls work seamlessly with Cloud Firestore
 const db = {
   collection: c => {
     const colPath = c.split("/");
@@ -191,7 +189,6 @@ function fill(p) {
   for (const [form, field, value] of [["pform", "name", p.name], ["pform", "phone", p.phone], ["add", "seller", p.name], ["add", "phone", p.phone], ["order", "buyer", p.name], ["order", "contact", p.phone], ["cform", "name", p.name]]) $(form).elements[field].defaultValue = value || "";
 }
 
-// Redirect to login.html if guest clicks Upload, Profile, or Buy/Comment
 addEventListener("click", e => {
   if (!me && e.target.closest("#upload,#profile,.item button")) {
     e.stopPropagation();
@@ -199,18 +196,17 @@ addEventListener("click", e => {
   }
 }, true);
 
-// Firebase Auth Listener (Replaces auth.php "me")
 onAuthStateChanged(fbAuth, async user => {
   if (!user) {
     me = null;
     $("login").hidden = false;
-$("logout").hidden = true;
-show();
-return;
-}
-me = user.uid;
-$("local").hidden = false;
-$("logout").hidden = false;
+    $("logout").hidden = true;
+    show();
+    return;
+  }
+  me = user.uid;
+  $("local").hidden = false;
+  $("logout").hidden = false;
 $("login").hidden = true;
 fill({ name: user.displayName || user.email.split("@")[0] });
 const saved = await profileDoc().get();
@@ -305,3 +301,6 @@ allOrders = s.docs.flatMap(x => (x.data().list || []).map((o, n) => ({ ...o, bid
 if (location.hash === "#my-profile") route();
 }, () => {});
 route();
+
+
+  

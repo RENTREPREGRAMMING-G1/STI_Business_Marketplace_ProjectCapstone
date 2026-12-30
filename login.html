@@ -40,25 +40,24 @@ a{display:block;margin-top:16px;text-align:center;color:#0b3d91}
 </form>
 <a href="index.html">Back to marketplace</a>
 </main>
+
 <script type="module">
-import { initializeApp } from "https://gstatic.com";
-import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile } from "https://gstatic.com";
+  import { initializeApp } from "https://gstatic.com";
+  import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile } from "https://gstatic.com";
 
-  // 1. PASTE YOUR FIREBASE CONFIG KEYS HERE
-const firebaseConfig = {
-  apiKey: "AIzaSyDTLsedaoOeVJT2u3qWYfR4-LFr2wDXwzs",
-  authDomain: "stibusinessmarketplacecapstone.firebaseapp.com",
-  projectId: "stibusinessmarketplacecapstone",
-  storageBucket: "stibusinessmarketplacecapstone.firebasestorage.app",
-  messagingSenderId: "775635147453",
-  appId: "1:775635147453:web:2f3896ace1d253535a75d4",
-  measurementId: "G-SWQ775VQH4"
-};
+  const firebaseConfig = {
+    apiKey: "AIzaSyDTLsedaoOeVJT2u3qWYfR4-LFr2wDXwzs",
+    authDomain: "stibusinessmarketplacecapstone.firebaseapp.com",
+    projectId: "stibusinessmarketplacecapstone",
+    storageBucket: "stibusinessmarketplacecapstone.firebasestorage.app",
+    messagingSenderId: "775635147453",
+    appId: "1:775635147453:web:2f3896ace1d253535a75d4",
+    measurementId: "G-SWQ775VQH4"
+  };
 
-const app = initializeApp(firebaseConfig);
-const analytics = getAnalytics(app)
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
 
-  // 2. EXISTING UI & TAB LOGIC (Keep lines 43-49 above mode(s) if you had helper variables)
   const $ = (id) => document.getElementById(id);
   const f = document.querySelector("form");
   const showpw = $("showpw");
@@ -93,7 +92,6 @@ const analytics = getAnalytics(app)
   $("tlogin").onclick = () => mode(false);
   $("tsign").onclick = () => mode(true);
 
-  // 3. FIREBASE LOGIN & SIGN-UP HANDLER (Replaces fetch("auth.php"))
   f.onsubmit = async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(f));
@@ -107,7 +105,10 @@ const analytics = getAnalytics(app)
 
     try {
       if (signing) {
-        await createUserWithEmailAndPassword(auth, data.email, data.password);
+        const userCred = await createUserWithEmailAndPassword(auth, data.email, data.password);
+        if (data.name && data.name.trim()) {
+          await updateProfile(userCred.user, { displayName: data.name.trim() });
+        }
         $("msg").textContent = "Account created! You can now log in.";
         mode(false);
       } else {
