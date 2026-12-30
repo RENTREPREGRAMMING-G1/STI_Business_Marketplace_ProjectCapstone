@@ -102,7 +102,7 @@ function show() {
       };
       const rm = el("button", "btn alt", "Remove");
       rm.onclick = async () => {
-        if (rm.textContent === "Remove") { rm.textContent = "Tap again to remove"; return; }
+        if (!await ask()) return;
         try { await db.collection("products").doc(i.id).delete(); } catch { rm.textContent = "Couldn’t remove"; }
       };
       info.append(rm);
@@ -283,7 +283,7 @@ function orderRow(o, text, actions) {
       btn.disabled = true;
       const ref = doc(firestore, "orders", o.id);
       try { if (status) await setDoc(ref, { status }, { merge: true }); else await deleteDoc(ref); }
-      catch { btn.disabled = false; btn.textContent = "Try again"; }
+      catch (e) { btn.disabled = false; alert("Couldn’t update the order: " + e.code); }
     };
     li.append(" ", btn);
   }
@@ -328,13 +328,51 @@ const photoLabel = el("label", "", "Profile photo (optional)"), photoInput = el(
 photoInput.type = "file"; photoInput.accept = "image/*"; photoInput.name = "photo";
 photoLabel.append(photoInput); $("pform").prepend(photoLabel);
 
-// Crops the middle square and makes it small enough to store
-async function squarePhoto(file) {
-  const img = await createImageBitmap(file), side = Math.min(img.width, img.height), c = el("canvas");
-  c.width = c.height = 256;
-  c.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
-  return c.toDataURL("image/jpeg", .8);
+// Drag to position the profile photo, slide to zoom
+const crop = el("canvas"), zoom = el("input");
+crop.width = crop.height = 256;
+crop.style.cssText = "width:220px;height:220px;margin:auto;border-radius:50%;touch-action:none;cursor:move";
+zoom.type = "range"; zoom.min = 1; zoom.max = 3; zoom.step = .01;
+zoom.setAttribute("aria-label", "Zoom photo");
+crop.hidden = zoom.hidden = true;
+photoLabel.after(crop, zoom);
+let pic, px, py, z, last;
+
+function draw() {
+  const s = 256 / Math.min(pic.width, pic.height) * z, w = pic.width * s, h = pic.height * s;
+  px = Math.min(0, Math.max(256 - w, px));
+  py = Math.min(0, Math.max(256 - h, py));
+  crop.getContext("2d").drawImage(pic, px, py, w, h);
 }
+function clearCrop() { pic = last = null; crop.hidden = zoom.hidden = true; }
+
+photoInput.onchange = async () => {
+  clearCrop();
+  const file = photoInput.files[0];
+  if (!file) return;
+  try { pic = await createImageBitmap(file); }
+  catch { $("pmsg").textContent = "Couldn’t open that photo."; return; }
+  zoom.value = z = 1;
+  const s = 256 / Math.min(pic.width, pic.height);
+  px = (256 - pic.width * s) / 2; py = (256 - pic.height * s) / 2;
+  crop.hidden = zoom.hidden = false;
+  draw();
+};
+zoom.oninput = () => {
+  const r = zoom.value / z; z = Number(zoom.value);
+  px = 128 - (128 - px) * r; py = 128 - (128 - py) * r;
+  draw();
+};
+crop.onpointerdown = e => { last = e; crop.setPointerCapture(e.pointerId); };
+crop.onpointermove = e => {
+  if (!last) return;
+  const k = 256 / crop.clientWidth;
+  px += (e.clientX - last.clientX) * k; py += (e.clientY - last.clientY) * k;
+  last = e; draw();
+};
+crop.onpointerup = crop.onpointercancel = () => last = null;
+$("pform").addEventListener("reset", clearCrop);
+
 $("editbtn").onclick = () => { $("pform").reset(); $("pmsg").textContent = ""; $("edit").showModal(); };
 $("editclose").onclick = () => $("edit").close();
 $("profile").onclick = () => { location.hash = "my-profile"; };
@@ -342,9 +380,9 @@ $("pform").onsubmit = async e => {
   e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f));
   if (!me) { $("pmsg").textContent = "Please log in first."; return; }
   try {
-    const file = photoInput.files[0], old = await profileDoc().get();
+    const old = await profileDoc().get();
     // Keep the current photo unless a new one was picked
-    d.photo = file ? await squarePhoto(file) : (old.exists && old.data().photo) || "";
+    d.photo = pic ? crop.toDataURL("image/jpeg", .8) : (old.exists && old.data().photo) || "";
     await profileDoc().set({ ...d, email: fbAuth.currentUser.email }); fill(d);
     // Show the new photo on products already posted
     await Promise.all(items.filter(i => i.uid === me).map(({ id, ...p }) => db.collection("products").doc(id).set({ ...p, sellerPhoto: d.photo })));
