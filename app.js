@@ -111,7 +111,7 @@ function show() {
     }
     return card;
   }));
-  if (!list.length) $("grid").append(el("p", "", !ready ? "Loading products…" : items.length ? "No products found." : "No products yet. Tap “Upload your product” to add the first one."));
+  if (!list.length) $("grid").append(el("p", "", !ready ? "Loading products…" : items.length ? "No products found." : "No products yet. Tap “+ Sell” to add the first one."));
 }
 
 ["All", ...Object.keys(icons)].forEach(c => {
