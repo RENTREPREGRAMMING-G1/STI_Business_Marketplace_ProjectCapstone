@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in | STI Business Marketplace</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;display:grid;place-items:center;padding:20px;background:#0b3d91;font:16px/1.5 system-ui,sans-serif;color:#10213f}
+main{width:100%;max-width:380px;background:#fff;border-radius:12px;padding:28px;border-top:10px solid #ffd21f}
+h1{font-size:1.5rem;line-height:1.2}
+.tabs{display:flex;margin:20px 0}
+.tabs button{flex:1;padding:8px;font:inherit;background:none;border:0;border-bottom:3px solid #dce6fa;cursor:pointer}
+.tabs button[aria-pressed="true"]{border-color:#0b3d91;font-weight:700}
+form{display:grid;gap:12px}
+input:not([type="checkbox"]){width:100%;padding:10px;font:inherit;border:2px solid #9aa8c7;border-radius:6px}
+.showpw{display:flex;align-items:center;gap:8px;font-size:.92rem;color:#334155;cursor:pointer;user-select:none}
+.showpw input{width:auto;margin:0;accent-color:#0b3d91;cursor:pointer}
+.go{padding:12px;font:inherit;font-weight:700;background:#ffd21f;border:0;border-radius:6px;cursor:pointer}
+a{display:block;margin-top:16px;text-align:center;color:#0b3d91}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1 id="title">Log in to STI Business Marketplace</h1>
+<div class="tabs">
+<button type="button" id="tlogin" aria-pressed="true">Log in</button>
+<button type="button" id="tsign" aria-pressed="false">Sign up</button>
+</div>
+<form id="f">
+<label class="extra" hidden>Full name<input name="name" autocomplete="name"></label>
+<label>Email<input name="email" type="email" autocomplete="email" required></label>
+<label>Password<input name="password" type="password" minlength="8" autocomplete="current-password" required></label>
+<label class="extra" hidden>Confirm password<input name="confirm" type="password" autocomplete="new-password"></label>
+<label class="showpw"><input type="checkbox" id="showpw">Show password</label>
+<button class="go" id="go">Log in</button>
+<p id="msg" role="status"></p>
+</form>
+<a href="index.html">Back to marketplace</a>
+</main>
+<script>
+const $=id=>document.getElementById(id),f=$("f"),showpw=$("showpw");
+let signing=false;
+function syncPasswordVisibility(){
+const type=showpw.checked?"text":"password";
+f.elements.password.type=type;
+f.elements.confirm.type=type;
+}
+function mode(s){
+signing=s;f.reset();showpw.checked=false;syncPasswordVisibility();$("msg").textContent="";
+document.querySelectorAll(".extra").forEach(e=>{e.hidden=!s;e.querySelector("input").required=s});
+$("tlogin").setAttribute("aria-pressed",!s);$("tsign").setAttribute("aria-pressed",s);
+$("go").textContent=s?"Create account":"Log in";
+$("title").textContent=(s?"Sign up for":"Log in to")+" STI Business Marketplace";
+f.elements.password.autocomplete=s?"new-password":"current-password";
+}
+showpw.onchange=syncPasswordVisibility;
+$("tlogin").onclick=()=>mode(false);
+$("tsign").onclick=()=>mode(true);
+f.onsubmit=async e=>{
+e.preventDefault();
+const data=Object.fromEntries(new FormData(f));
+if(signing&&data.password!==data.confirm){$("msg").textContent="Passwords don’t match.";return}
+data.action=signing?"signup":"login";
+$("msg").textContent="Please wait…";
+try{
+const res=await fetch("auth.php",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+const out=await res.json();
+if(out.ok&&signing)mode(false);
+$("msg").textContent=out.message;
+if(out.ok&&data.action==="login")setTimeout(()=>location.href="index.html",1000);
+}catch{$("msg").textContent="Can’t reach the server. Open this page through http://localhost."}
+};
+</script>
+</body>
+</html>
