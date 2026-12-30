@@ -106,7 +106,7 @@ a{display:block;margin-top:16px;text-align:center;color:#0b3d91}
 
   async function signUp(data) {
     const { user } = await createUserWithEmailAndPassword(auth, data.email, data.password);
-    let note = "We sent a link to " + data.email + ". Open it (check Spam too), then log in.";
+    let note = "We sent a link to " + data.email + ". Check your Spam folder, mark it \"Not spam\", open the link, then log in.";
     try {
       await updateProfile(user, { displayName: data.name.trim() });
       await sendEmailVerification(user);
