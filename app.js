@@ -49,7 +49,9 @@ function show() {
   const list = items.filter(i => (cat === "All" || i.cat === cat) && (i.name + " " + i.seller).toLowerCase().includes(q));
   $("grid").replaceChildren(...list.map(i => {
     const card = el("article", "item"), pic = el("div", "pic"), info = el("div", "info");
-    if (String(i.photo).startsWith("data:image/")) { const m = el("img"); m.src = i.photo; m.alt = i.name; pic.append(m); } else pic.textContent = icons[i.cat] || "🛍️";
+    if (String(i.photo).startsWith("data:image/")) { const m = el("img"); m.src = i.photo; m.alt = i.name; m.tabIndex = 0; pic.append(m);
+      m.onclick = () => { $("bigimg").src = i.photo; $("bigimg").alt = i.name; $("viewer").showModal(); };
+      m.onkeydown = e => { if (e.key === "Enter") m.click(); }; } else pic.textContent = icons[i.cat] || "🛍️";
     const btn = el("button", "btn", "Buy");
     btn.onclick = () => { picked = i; $("order").reset(); $("omsg").textContent = ""; $("what").textContent = i.name + ", ₱" + i.price; $("buy").showModal(); };
     const n = comments.filter(c => c.pid === i.id).length;
@@ -83,10 +85,11 @@ function show() {
   $("chips").append(b);
 });
 $("q").oninput = show;
+$("viewer").onclick = () => $("viewer").close();
 $("close").onclick = () => $("buy").close();
 
 async function shrink(file) {
-  const img = await createImageBitmap(file), k = Math.min(1, 360 / img.width, 360 / img.height), c = el("canvas");
+  const img = await createImageBitmap(file), k = Math.min(1, 800 / img.width, 800 / img.height), c = el("canvas");
   c.width = img.width * k; c.height = img.height * k; c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
   return c.toDataURL("image/jpeg", .7);
 }
