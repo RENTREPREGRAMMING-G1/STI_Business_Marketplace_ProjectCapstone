@@ -65,7 +65,8 @@
 <label>Product name<input name="name" required maxlength="60"></label>
 <label>Seller or business name<input name="seller" required maxlength="40"></label>
 <label>Price (₱)<input name="price" type="number" min="1" step="any" required></label>
-<label>Contact number (optional)<input name="phone" type="tel" maxlength="20"></label>
+<label>Contact number<input name="phone" type="tel" required pattern=".*\S.*" maxlength="20"></label>
+<label>Facebook account (name or profile link)<input name="fb" required pattern=".*\S.*" maxlength="100"></label>
 <label>Category<select name="cat"><option>Food</option><option>School supplies</option></select></label>
 <button class="btn">Save changes</button>
 <button type="button" id="epclose">Cancel</button>
@@ -107,7 +108,8 @@
 <label>Product name<input name="name" required maxlength="60"></label>
 <label>Seller or business name<input name="seller" required maxlength="40"></label>
 <label>Price (₱)<input name="price" type="number" min="1" step="any" required></label>
-<label>Your contact number (optional, shown on the product)<input name="phone" type="tel" maxlength="20"></label>
+<label>Your contact number (shown on the product)<input name="phone" type="tel" required pattern=".*\S.*" maxlength="20"></label>
+<label>Facebook account (name or profile link)<input name="fb" required pattern=".*\S.*" maxlength="100"></label>
 <label>Category<select name="cat"><option>Food</option><option>School supplies</option></select></label>
 <button class="btn">Post product</button>
 <p id="msg" role="status"></p>
