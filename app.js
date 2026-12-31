@@ -346,7 +346,10 @@ function showNotes() {
     const li = el("li"), open = el("button", "", `${n.name} ${n.action}: “${n.text}” · ${ago(n.id)}`);
     open.type = "button";
     open.onclick = () => {
-      noteBox.close(); openComments(n.pid);
+      noteBox.close();
+      // Facebook alerts open the orders on the profile; others open the comments
+      if (n.action.startsWith("sent you a Facebook message")) { location.hash = "my-profile"; route(); }
+      else openComments(n.pid);
       db.collection("notifications").doc(n.id).delete().catch(e => console.error("notify:", e));
     };
     li.append(open); list.append(li);
@@ -507,7 +510,28 @@ function ask() {
 }
 const statusText = { Pending: "Pending", Ready: "Ready for pickup", Completed: "Completed" };
 const statusOf = o => statusText[o.status] || "Pending";
-function orderRow(o, text, actions) {
+// "I messaged you on Facebook" alert between buyer and seller
+const fbSent = new Map(); // order id -> time sent, so it can't be spammed
+function fbButton(o, toSeller) {
+  const btn = el("button", "btn", "📩 I messaged you on Facebook"); btn.type = "button";
+  const sent = () => { btn.disabled = true; btn.textContent = "Notification sent ✓"; };
+  if (Date.now() - (fbSent.get(o.id) || 0) < 60000) sent();
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      await save("notifications", {
+        to: toSeller ? o.sellerId : o.buyerId, from: me,
+        name: String((toSeller ? o.buyer : o.seller) || "Someone"),
+        action: toSeller ? "sent you a Facebook message as a buyer" : "sent you a Facebook message as your seller",
+        pid: o.productId || "",
+        text: `Please check it (${o.qty} × ${o.product})`.slice(0, 100)
+      });
+      fbSent.set(o.id, Date.now()); sent();
+    } catch (e) { btn.disabled = false; alert("Couldn’t send the notification: " + e.code); }
+  };
+  return btn;
+}
+function orderRow(o, text, actions, toSeller) {
   const li = el("li", "", text);
   li.append(el("span", "status " + (o.status || "Pending"), statusOf(o)));
   for (const [label, status] of actions) {
@@ -522,11 +546,14 @@ function orderRow(o, text, actions) {
     li.append(" ", btn);
   }
   if (o.buyerFb) li.append(el("div", "", "Buyer’s Facebook: " + o.buyerFb));
+  const sellerFb = toSeller && items.find(i => i.id === o.productId)?.fb;
+  if (sellerFb) li.append(el("div", "", "Seller’s Facebook: " + sellerFb));
+  if (o.status !== "Completed" && (toSeller ? o.sellerId : o.buyerId)) li.append(fbButton(o, toSeller));
   return li;
 }
 function myOrders() {
   $("porders").replaceChildren(...mine.map(o => orderRow(o, `${o.qty} × ${o.product} from ${o.seller} `,
-    o.status === "Completed" ? [] : o.status === "Ready" ? [["Received", "Completed"], ["Cancel"]] : [["Cancel"]])));
+    o.status === "Completed" ? [] : o.status === "Ready" ? [["Received", "Completed"], ["Cancel"]] : [["Cancel"]], true)));
   if (!mine.length) $("porders").append(el("li", "", "No orders yet."));
 }
 function buyers() {
