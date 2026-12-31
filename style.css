@@ -305,3 +305,14 @@ dialog .notes button{width:100%;text-align:left;color:var(--ink);overflow-wrap:a
 #menu .sub[open] summary::after{content:"▴"}
 #menu .sub a{display:block;color:var(--ink);padding:8px 14px 8px 40px;border-radius:8px;font-size:.92rem}
 #menu .sub a:hover{background:var(--sky)}
+/* Safety section: same light surfaces and theme colors as the rest of the page */
+.safety{background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:var(--shadow)}
+.safety h2{line-height:1.2;margin-bottom:10px}
+.safety p{color:var(--mute)}
+.safety .kicker{color:var(--link)}
+.sbox{background:var(--bg);border-color:var(--line)}
+.shead{background:var(--sky);border-color:var(--line)}
+.sbox li+li{border-color:var(--line)}
+.sbox svg{background:#06245c}
+.safety .snote{background:#fff6cc;border-color:#f5b800;color:#3d3000}
+.snote b{background:#06245c;color:#ffd21f}
