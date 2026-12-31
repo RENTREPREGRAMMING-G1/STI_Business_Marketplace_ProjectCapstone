@@ -84,7 +84,7 @@ const adminBtn = plain("🛡️ Admin", dashboard); adminBtn.hidden = true;
 $("morders").after(adminBtn);
 
 // Facebook name, so the seller can find the buyer
-const fbLabel = el("label", "", "Facebook account name"), fbIn = el("input"), fbHelp = el("small", "", "So the seller can identify you easily when you add them on Facebook.");
+const fbLabel = el("label", "", "Facebook account name"), fbIn = el("input"), fbHelp = el("small", "", "So the seller can identify you easily when you add/messaged them on Facebook.");
 fbIn.name = "buyerFb"; fbIn.required = true; fbIn.maxLength = 100; fbHelp.style.cssText = "font-weight:400;color:var(--mute)";
 fbLabel.append(fbHelp, fbIn);
 $("order").elements.qty.closest("label").after(fbLabel);
