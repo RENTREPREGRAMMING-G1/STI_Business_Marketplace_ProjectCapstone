@@ -392,6 +392,10 @@ onAuthStateChanged(fbAuth, async user => {
   fill({ name: user.displayName || user.email.split("@")[0] });
   stops = [...watchOrders(), watchNotes()];
   try { const saved = await profileDoc().get(); if (saved.exists) fill(saved.data()); } catch (e) { console.error("profile:", e); }
+isAdmin = false;
+try { isAdmin = (await getDoc(doc(firestore, "admins", user.uid))).exists(); }
+catch (e) { console.error("admin:", e); }
+
   $("pemail").textContent = user.email;
   show();
   route();
