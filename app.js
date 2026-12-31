@@ -458,7 +458,7 @@ function orderRow(o, text, actions) {
     };
     li.append(" ", btn);
   }
-  if (o.place) li.append(el("div", "", "Meetup: " + o.place + ", " + String(o.time).replace("T", " ")));
+  if (o.buyerFb) li.append(el("div", "", "Buyer’s Facebook: " + o.buyerFb));
   return li;
 }
 function myOrders() {
@@ -566,7 +566,7 @@ $("logout").onclick = async () => {
 };
 function showReceived() {
   const t = !me ? ["Please log in to view your orders."]
-    : allOrders.length ? allOrders.map(o => `${o.qty} × ${o.product} for ${o.buyer} (${o.contact}), ₱${(o.qty * o.price).toFixed(2)} (${statusOf(o)})`)
+    : allOrders.length ? allOrders.map(o => `${o.qty} × ${o.product} for ${o.buyer} (${o.contact}${o.buyerFb ? ", Facebook: " + o.buyerFb : ""}), ₱${(o.qty * o.price).toFixed(2)} (${statusOf(o)})`)
     : ["No one has ordered yet."];
   $("olist").replaceChildren(...t.map(x => el("li", "", x)));
 }
@@ -575,5 +575,5 @@ db.collection("products").onSnapshot(s => { ready = true; items = s.docs.map(x =
 db.collection("comments").onSnapshot(s => { comments = s.docs.map(x => ({ ...x.data(), id: x.id, dev: false })); show(); showComments(); }, () => {});
 db.collection("devreplies").onSnapshot(s => { devs = s.docs.map(x => ({ ...x.data(), id: x.id, dev: true })); showComments(); }, () => {});
 route();
-// Extra features (report, admin, sorting, meetup)
+// Extra features (report, admin, sorting)
 import("./extras.js");

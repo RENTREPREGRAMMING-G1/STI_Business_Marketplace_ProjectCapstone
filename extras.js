@@ -83,11 +83,11 @@ async function dashboard() {
 const adminBtn = plain("🛡️ Admin", dashboard); adminBtn.hidden = true;
 $("morders").after(adminBtn);
 
-// Meetup details on orders
-const place = el("label", "", "Meetup spot on campus"), placeIn = el("input"), time = el("label", "", "Meetup day and time"), timeIn = el("input");
-placeIn.name = "place"; placeIn.required = true; placeIn.maxLength = 60; place.append(placeIn);
-timeIn.name = "time"; timeIn.type = "datetime-local"; timeIn.required = true; time.append(timeIn);
-$("order").elements.qty.closest("label").after(place, time);
+// Facebook name, so the seller can find the buyer
+const fbLabel = el("label", "", "Facebook account name"), fbIn = el("input"), fbHelp = el("small", "", "So the seller can identify you easily when you add them on Facebook.");
+fbIn.name = "buyerFb"; fbIn.required = true; fbIn.maxLength = 100; fbHelp.style.cssText = "font-weight:400;color:var(--mute)";
+fbLabel.append(fbHelp, fbIn);
+$("order").elements.qty.closest("label").after(fbLabel);
 
 // Stop double posting
 for (const id of ["add", "order"]) {
