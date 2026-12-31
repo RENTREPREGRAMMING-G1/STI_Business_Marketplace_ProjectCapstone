@@ -322,3 +322,12 @@ dialog .notes button{width:100%;text-align:left;color:var(--ink);overflow-wrap:a
 #about>section>h2::after{content:"";display:block;width:90px;height:7px;margin:12px auto 0;border-radius:9px;background:var(--gold)}
 #about>section>h2+p{max-width:52ch;margin:14px auto 28px;text-align:center;font-size:1.05rem;color:var(--mute)}
 #about>.contact>h2+p{color:#d5e3ff}
+
+/* Remove the blue flash when tapping on phones */
+html{-webkit-tap-highlight-color:transparent}
+
+/* Stop button and menu text from getting selected */
+button,summary,#menu a{-webkit-user-select:none;user-select:none}
+
+/* A subtle press effect, so taps still feel responsive */
+button:active:not(:disabled),summary:active,#menu a:active{opacity:.7}
