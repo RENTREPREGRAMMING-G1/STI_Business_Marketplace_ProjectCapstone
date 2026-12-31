@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getAuth, onAuthStateChanged, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -403,8 +403,8 @@ function watch(field, fn) {
 }
 function watchOrders() {
   return [
-    watch("buyerId", list => { mine = list; showMyList(); if (location.hash === "#my-profile") myOrders(); }),
-    watch("sellerId", list => { allOrders = list; showReceived(); if (location.hash === "#my-profile") buyers(); })
+    watch("buyerId", list => { rawMine = list; refreshOrders(); }),
+    watch("sellerId", list => { rawReceived = list; refreshOrders(); })
   ];
 }
 function showMyList() {
@@ -413,10 +413,72 @@ function showMyList() {
     : ["You haven’t ordered anything yet."];
   $("mylist").replaceChildren(...t.map(x => el("li", "", x)));
 }
+// Cleared completed orders are hidden only from your own view
+let rawMine = [], rawReceived = [], cleared = new Set();
+function refreshOrders() {
+  mine = rawMine.filter(o => !cleared.has(o.id));
+  allOrders = rawReceived.filter(o => !cleared.has(o.id));
+  showMyList(); showReceived();
+  if (location.hash === "#my-profile") { myOrders(); buyers(); }
+}
+const clearBtn = el("button", "", "🧹 Clear"); clearBtn.type = "button";
+$("mylist").before(clearBtn);
+clearBtn.onclick = async () => {
+  if (!me) return;
+  const received = $("mylist").hidden, list = received ? allOrders : mine;
+  const done = list.filter(o => o.status === "Completed");
+  const pending = received ? [] : list.filter(o => (o.status || "Pending") === "Pending");
+  if (!done.length && !pending.length) { alert(received ? "No completed orders to clear." : "Nothing to clear. Orders ready for pickup stay on the list."); return; }
+  if (!confirm(received ? `Clear ${done.length} completed order(s) from your list?` : `Cancel ${pending.length} pending order(s) and clear ${done.length} completed order(s)?`)) return;
+  clearBtn.disabled = true;
+  try {
+    await Promise.all(pending.map(o => deleteDoc(doc(firestore, "orders", o.id))));
+    if (done.length) {
+      const ids = [...cleared, ...done.map(o => o.id)];
+      await setDoc(doc(firestore, "users", me), { cleared: ids }, { merge: true });
+      cleared = new Set(ids); refreshOrders();
+    }
+  } catch (e) { alert("Couldn’t clear the orders: " + e.code); }
+  clearBtn.disabled = false;
+};
+
+// Change password (users and admin)
+const passBtn = el("button", "", "🔒 Change password"); passBtn.type = "button"; passBtn.hidden = true;
+$("logout").before(passBtn);
+const passBox = el("dialog"), passForm = el("form"), passMsg = el("p");
+passMsg.setAttribute("role", "status");
+const passInput = (text, name, auto) => {
+  const label = el("label", "", text), input = el("input");
+  input.type = "password"; input.name = name; input.required = true; input.autocomplete = auto;
+  if (name !== "current") input.minLength = 8;
+  label.append(input); return label;
+};
+const passSave = el("button", "btn", "Save new password"), passClose = el("button", "", "Close");
+passClose.type = "button"; passClose.onclick = () => passBox.close();
+passForm.append(el("h3", "", "Change password"), passInput("Current password", "current", "current-password"), passInput("New password (at least 8 characters)", "next", "new-password"), passInput("Confirm new password", "confirm", "new-password"), passSave, passClose, passMsg);
+passBox.append(passForm); document.body.append(passBox);
+passBtn.onclick = () => { passForm.reset(); passMsg.textContent = ""; passBox.showModal(); };
+passForm.onsubmit = async e => {
+  e.preventDefault();
+  const d = Object.fromEntries(new FormData(passForm)), user = fbAuth.currentUser;
+  if (d.next !== d.confirm) { passMsg.textContent = "New passwords don’t match."; return; }
+  passSave.disabled = true; passMsg.textContent = "Please wait…";
+  try {
+    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, d.current));
+    await updatePassword(user, d.next);
+    passForm.reset(); passMsg.textContent = "Password changed.";
+  } catch (err) {
+    passMsg.textContent = { "auth/invalid-credential": "Current password is wrong.", "auth/wrong-password": "Current password is wrong.", "auth/weak-password": "Choose a stronger password.", "auth/too-many-requests": "Too many tries. Wait a few minutes." }[err.code] || "Couldn’t change the password. Try again.";
+  }
+  passSave.disabled = false;
+};
+
 onAuthStateChanged(fbAuth, async user => {
   authReady = true;
   stops.forEach(stop => stop()); stops = [];
   allOrders = []; mine = []; myPhoto = ""; isAdmin = false; notes = [];
+  rawMine = []; rawReceived = []; cleared = new Set();
+  passBtn.hidden = !user?.emailVerified;
   me = user?.emailVerified ? user.uid : null;
   showNotes();
   // Unverified accounts are treated as logged out
@@ -432,7 +494,7 @@ onAuthStateChanged(fbAuth, async user => {
   $("login").hidden = true;
   fill({ name: user.displayName || user.email.split("@")[0] });
   stops = [...watchOrders(), watchNotes()];
-  try { const saved = await profileDoc().get(); if (saved.exists) fill(saved.data()); } catch (e) { console.error("profile:", e); }
+  try { const saved = await profileDoc().get(); if (saved.exists) { fill(saved.data()); cleared = new Set(saved.data().cleared || []); refreshOrders(); } } catch (e) { console.error("profile:", e); }
   try { isAdmin = (await getDoc(doc(firestore, "admins", user.uid))).exists(); } catch (e) { console.error("admin:", e); }
   $("pemail").textContent = user.email;
   show();
@@ -556,7 +618,7 @@ $("pform").onsubmit = async e => {
     const old = await profileDoc().get();
     // Keep the current photo unless a new one was picked
     d.photo = pic ? crop.toDataURL("image/jpeg", .8) : (old.exists && old.data().photo) || "";
-    await profileDoc().set({ ...d, email: fbAuth.currentUser.email }); fill(d);
+    await profileDoc().set({ ...(old.exists ? old.data() : {}), ...d, email: fbAuth.currentUser.email }); fill(d);
     // Show the new photo on products already posted
     await Promise.all(items.filter(i => i.uid === me).map(({ id, ...p }) => db.collection("products").doc(id).set({ ...p, sellerPhoto: d.photo })));
     $("edit").close();
