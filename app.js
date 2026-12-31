@@ -102,13 +102,16 @@ function layout(card, i, info, btn, cbtn) {
   card.prepend(head);
 }
 
+// Shown when a product has no photo
+const noPhoto = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240"><rect width="320" height="240" fill="#1d2740"/><g fill="none" stroke="#a7b5d3" stroke-width="6" stroke-linejoin="round"><rect x="115" y="70" width="90" height="70" rx="8"/><path d="m122 132 26-28 18 18 14-12 20 22"/></g><circle cx="180" cy="90" r="7" fill="#a7b5d3"/><text x="160" y="175" fill="#a7b5d3" font-family="sans-serif" font-size="18" text-anchor="middle">No photo</text></svg>');
+
 function show() {
   const q = $("q").value.toLowerCase();
   const list = items.filter(i => (cat === "All" || i.cat === cat) && (i.name + " " + i.seller).toLowerCase().includes(q));
   $("grid").replaceChildren(...list.map(i => {
     const card = el("article", "item"), pic = el("div", "pic"), info = el("div", "info");
     if (String(i.photo).startsWith("data:image/")) { const m = el("img"); m.src = i.photo; m.alt = i.name; m.style.cursor = "pointer"; pic.append(m); }
-    else pic.textContent = icons[i.cat] || "🛍️";
+    else { const m = el("img"); m.src = noPhoto; m.alt = "No photo"; pic.append(m); }
     // Tapping anywhere on the card, except its buttons, opens the preview
     card.style.cursor = "pointer";
     card.onclick = e => { if (!e.target.closest(".btn, .dots")) openDetails(i); };
