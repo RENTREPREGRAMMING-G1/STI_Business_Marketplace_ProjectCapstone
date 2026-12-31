@@ -203,12 +203,14 @@
 </section>
 </section>
 <section class="wrap" id="pview" hidden>
-<div class="phead"><div class="pcol"><div id="avatar" aria-hidden="true">?</div>
-<button type="button" class="btn" id="editbtn" aria-haspopup="dialog">Edit profile</button></div><div><h2 id="pname">My profile</h2><p id="pphone">No contact number yet</p><p id="pemail"></p></div></div>
-<div class="grid">
+<nav class="crumbs" aria-label="Breadcrumb"><button type="button" onclick="document.getElementById('mhome').click()">Home</button> / <span>Account</span> / <span aria-current="page">Seller profile</span></nav>
+<div class="phead"><div id="avatar" aria-hidden="true">?</div>
+<div class="pwho"><h2 id="pname">My profile</h2><div class="pmeta"><p id="pphone">No contact number yet</p><p id="pemail"></p></div></div>
+<button type="button" id="editbtn" aria-haspopup="dialog">Edit profile</button></div>
+<div class="panel"><h3>My orders</h3><ul id="porders"></ul></div>
+<div class="pcols">
 <div class="panel"><h3>My products</h3><ul id="pproducts"></ul></div>
 <div class="panel"><h3>Who ordered my products</h3><ul id="pbuyers"></ul></div>
-<div class="panel"><h3>My orders</h3><ul id="porders"></ul></div>
 </div>
 </section>
 <section class="wrap" id="sell" hidden>
