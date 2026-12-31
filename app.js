@@ -93,7 +93,7 @@ function layout(card, i, info, btn, cbtn) {
   if (sold) pic.append(sold);
   pic.append(price);
   // Set here too, so the photo stays in its box even if an old style.css is cached
-  Object.assign(pic.style, { display: "block", position: "relative", height: "240px", overflow: "hidden" });
+  Object.assign(pic.style, { display: "block", position: "relative", height: "var(--shot, 240px)", overflow: "hidden" });
   const shot = pic.querySelector("img");
   if (shot) Object.assign(shot.style, { display: "block", width: "100%", height: "100%", objectFit: "cover" });
   info.querySelectorAll(":scope > p").forEach(p => p.remove());

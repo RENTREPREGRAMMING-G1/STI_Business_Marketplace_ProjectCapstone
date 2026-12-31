@@ -256,6 +256,22 @@ dialog .notes button{width:100%;text-align:left;color:var(--ink);overflow-wrap:a
 #grid .info .acts .btn.alt{background:var(--sky);color:var(--ink);border:0}
 .acts .btn.alt::before{content:"💬 "}
 @media(max-width:600px){
-.grid#grid{grid-template-columns:minmax(0,1fr)}
-#grid .pic{height:200px}
+.grid#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#grid .item{--shot:130px;border-radius:12px;padding:0 8px 8px}
+#grid .head{padding:8px 0;margin-bottom:8px;gap:4px}
+#grid .head .seller{font-size:.78rem;gap:6px;line-height:1.2}
+#grid .head .face{width:26px;height:26px}
+#grid .dots summary{width:28px;height:28px}
+.dots>div{min-width:150px;top:32px}
+#grid .dots .btn{padding:8px 10px;font-size:.8rem}
+#grid .pic,#grid .pic img{border-radius:10px}
+#grid .pic .price{right:6px;bottom:6px;padding:3px 9px;font-size:.85rem}
+#grid .pic .sold{left:6px;top:6px;padding:1px 8px;font-size:.7rem}
+#grid .info{padding:8px 0 0}
+#grid .info h3{font-size:.9rem}
+#grid .info .cdesc{font-size:.76rem}
+.contacts{gap:4px;margin-top:6px}
+.contacts span{padding:2px 7px;font-size:.7rem;gap:4px;max-width:100%}
+.acts{flex-direction:column;gap:6px;margin-top:8px}
+#grid .info .acts .btn{flex:none;width:100%;padding:7px 4px;font-size:.8rem}
 }
