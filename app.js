@@ -44,7 +44,7 @@ const db = {
   }
 };
 
-let myPhoto = "";
+let myPhoto = "", isAdmin = false;
 for (const id of ["add", "epform"]) {
   const label = el("label", "", "Description (optional: flavor, size, pickup place)"), box = el("textarea");
   box.name = "desc"; box.rows = 3; box.maxLength = 300; label.append(box);
