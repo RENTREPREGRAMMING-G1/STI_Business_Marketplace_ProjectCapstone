@@ -12,14 +12,8 @@ const box = el("dialog"); document.body.append(box);
 const popup = (title, ...parts) => { box.replaceChildren(el("h3", "", title), ...parts, plain("Close", () => box.close())); if (!box.open) box.showModal(); };
 let me = null, admin = false;
 
-// Admin badge, visible to everyone
-const known = new Map();
-function badge(uid, target) {
-  if (!uid || !target) return;
-  if (!known.has(uid)) known.set(uid, getDoc(doc(fs, "admins", uid)).then(d => d.exists()).catch(() => false));
-  known.get(uid).then(yes => { if (yes) target.append(el("span", "status Ready", "🛡️ Admin")); });
-}
-const css = el("style", "", 'body.is-admin #pname::after{content:" 🛡️ Admin";font-size:.9rem;color:#ffd21f}');
+// Admin label on the profile only
+const css = el("style", "", 'body.is-admin #pname::after{content:" Admin";font-size:.9rem;color:#ffd21f}');
 document.head.append(css);
 
 // Sort
@@ -33,7 +27,6 @@ for (const id of ["add", "epform"]) $(id).elements.cat.add(new Option("Others"))
 
 // Product cards
 window.decorate = (card, i, info) => {
-  badge(i.uid, info.querySelector(".seller"));
   card.style.order = sort.value === "new" ? -Math.floor(parseInt(i.id) / 1000) || 0 : Math.round(i.price) * (sort.value === "low" ? 1 : -1);
   if (i.sold) {
     info.prepend(el("span", "status Ready", "Sold out"));
@@ -59,7 +52,6 @@ function report(i) {
 
 // Admin: delete any comment
 window.decorateComment = (meta, c) => {
-  badge(c.uid, meta);
   if (!admin || c.dev || [...meta.children].some(x => x.textContent === "Delete")) return;
   meta.append(button("Delete (admin)", async () => {
     if (!confirm("Delete this comment?")) return;
@@ -117,7 +109,6 @@ onAuthStateChanged(auth, async user => {
   if (me) try { admin = (await getDoc(doc(fs, "admins", me))).exists(); } catch (e) { console.error("admin:", e); }
   adminBtn.hidden = !admin;
   document.body.classList.toggle("is-admin", admin);
-  known.clear();
   redraw();
 });
 redraw();
