@@ -531,11 +531,21 @@ function fbButton(o, toSeller) {
   };
   return btn;
 }
-function orderRow(o, text, actions, toSeller) {
-  const li = el("li", "", text);
-  li.append(el("span", "status " + (o.status || "Pending"), statusOf(o)));
+// "Today", "Yesterday" or the date, read from the time at the start of the order id
+function orderDay(id) {
+  const t = parseInt(id); if (isNaN(t)) return "";
+  const day = d => new Date(d).setHours(0, 0, 0, 0), ago = Math.round((day(Date.now()) - day(t)) / 864e5);
+  return ago === 0 ? "Today" : ago === 1 ? "Yesterday" : new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+function orderRow(o, title, sub, actions, toSeller) {
+  const li = el("li", "order"), top = el("div", "otop"), body = el("div", "obody"), what = el("div"), acts = el("div", "oacts"), foot = el("div", "ofoot");
+  const num = String(parseInt(o.id) || "").slice(-5) || String(o.id).slice(0, 5);
+  top.append(el("span", "", ["Order #" + num, orderDay(o.id)].filter(Boolean).join(" · ")), el("b", "status " + (o.status || "Pending"), statusOf(o)));
+  what.append(el("b", "", title), el("span", "", sub));
+  body.append(what, acts);
+  const fbLine = (label, name) => { const d = el("div", "", label); d.append(el("b", "", name)); foot.append(d); };
   for (const [label, status] of actions) {
-    const btn = el("button", "btn", label); btn.type = "button";
+    const btn = el("button", status ? "btn" : "outline", label); btn.type = "button";
     btn.onclick = async () => {
       if (!await ask()) return;
       btn.disabled = true;
@@ -543,23 +553,29 @@ function orderRow(o, text, actions, toSeller) {
       try { if (status) await setDoc(ref, { status }, { merge: true }); else await deleteDoc(ref); }
       catch (e) { btn.disabled = false; alert("Couldn’t update the order: " + e.code); }
     };
-    li.append(" ", btn);
+    acts.append(btn);
   }
-  if (o.buyerFb) li.append(el("div", "", "Buyer’s Facebook: " + o.buyerFb));
+  if (o.buyerFb) fbLine("Buyer’s Facebook: ", o.buyerFb);
   const sellerFb = toSeller && items.find(i => i.id === o.productId)?.fb;
-  if (sellerFb) li.append(el("div", "", "Seller’s Facebook: " + sellerFb));
-  if (o.status !== "Completed" && (toSeller ? o.sellerId : o.buyerId)) li.append(fbButton(o, toSeller));
+  if (sellerFb) fbLine("Seller’s Facebook: ", sellerFb);
+  if (o.status !== "Completed" && (toSeller ? o.sellerId : o.buyerId)) foot.append(fbButton(o, toSeller));
+  li.append(top, body);
+  if (foot.children.length) li.append(foot);
   return li;
 }
 function myOrders() {
-  $("porders").replaceChildren(...mine.map(o => orderRow(o, `${o.qty} × ${o.product} from ${o.seller} `,
+  $("porders").replaceChildren(...mine.map(o => orderRow(o, `${o.qty} × ${o.product}`, `From ${o.seller}`,
     o.status === "Completed" ? [] : o.status === "Ready" ? [["Received", "Completed"], ["Cancel"]] : [["Cancel"]], true)));
   if (!mine.length) $("porders").append(el("li", "", "No orders yet."));
 }
 function buyers() {
-  $("pbuyers").replaceChildren(...allOrders.map(o => orderRow(o, `${o.buyer} (${o.contact}) ordered ${o.qty} × ${o.product} `,
+  $("pbuyers").replaceChildren(...allOrders.map(o => orderRow(o, `${o.qty} × ${o.product}`, `${o.buyer} (${o.contact})`,
     o.status === "Completed" ? [] : o.status === "Ready" ? [["Mark completed", "Completed"], ["Decline"]] : [["Mark ready", "Ready"], ["Decline"]])));
-  if (!allOrders.length) $("pbuyers").append(el("li", "", "No one has ordered yet."));
+  if (!allOrders.length) {
+    const li = el("li", "empty"), icon = el("span", "bag");
+    li.append(icon, el("b", "", "No one has ordered yet."), el("span", "", "Orders for your products will show here."));
+    $("pbuyers").append(li);
+  }
 }
 const profileDoc = () => db.collection("users").doc(me);
 const rows = (id, list, empty) => $(id).replaceChildren(...(list.length ? list : [empty]).map(t => el("li", "", t)));
@@ -573,7 +589,13 @@ async function route() {
   scrollTo(0, 0); $("pmsg").textContent = "";
   buyers();
   const own = items.filter(i => me && i.uid === me);
-  rows("pproducts", own.map(i => i.name + ", ₱" + i.price), "No products yet.");
+  $("pproducts").replaceChildren(...own.map(i => {
+    const li = el("li", "mine"), img = el("img"), text = el("div");
+    img.src = String(i.photo).startsWith("data:image/") ? i.photo : noPhoto; img.alt = "";
+    text.append(el("b", "", i.name), el("span", "", "₱" + i.price), el("span", i.sold ? "off" : "on", i.sold ? "Sold out" : "Active"));
+    li.append(img, text); return li;
+  }));
+  if (!own.length) $("pproducts").append(el("li", "", "No products yet."));
   if (!own.length) {
     const b = el("button", "btn", "Upload your first product"); b.type = "button"; b.onclick = () => $("upload").click();
     $("pproducts").append(b);
