@@ -76,6 +76,32 @@ function openDetails(i) {
   details.replaceChildren(...parts, x); details.showModal();
 }
 
+// Arranges a product card: seller and menu on top, then photo, name, description, contacts, buttons
+function layout(card, i, info, btn, cbtn) {
+  const pic = card.querySelector(".pic"), head = el("div", "head");
+  head.append(info.querySelector(".seller"));
+  // Everything except Buy/Edit and Comment goes in the ⋯ menu
+  const extra = [...info.querySelectorAll(":scope > .btn")].filter(b => b !== btn && b !== cbtn);
+  if (extra.length) {
+    const dots = el("details", "dots"), sum = el("summary", "", "⋯"), box = el("div");
+    sum.setAttribute("aria-label", "More options");
+    for (const b of extra) if (b.textContent.startsWith("Remove")) b.classList.add("danger");
+    box.append(...extra); dots.append(sum, box); head.append(dots);
+  }
+  info.querySelector(".status")?.classList.add("sold");
+  const sold = info.querySelector(".sold"), price = info.querySelector(".price");
+  if (sold) pic.append(sold);
+  pic.append(price);
+  info.querySelectorAll(":scope > p").forEach(p => p.remove());
+  if (i.desc) info.querySelector("h3").after(el("p", "cdesc", i.desc));
+  const tags = el("div", "contacts");
+  if (i.phone) tags.append(el("span", "", "📞 " + i.phone));
+  if (i.fb) { const t = el("span"); t.append(el("b", "", "f"), i.fb); tags.append(t); }
+  const acts = el("div", "acts"); acts.append(btn, cbtn);
+  info.append(tags, acts);
+  card.prepend(head);
+}
+
 function show() {
   const q = $("q").value.toLowerCase();
   const list = items.filter(i => (cat === "All" || i.cat === cat) && (i.name + " " + i.seller).toLowerCase().includes(q));
@@ -85,7 +111,7 @@ function show() {
     else pic.textContent = icons[i.cat] || "🛍️";
     // Tapping anywhere on the card, except its buttons, opens the preview
     card.style.cursor = "pointer";
-    card.onclick = e => { if (!e.target.closest(".btn")) openDetails(i); };
+    card.onclick = e => { if (!e.target.closest(".btn, .dots")) openDetails(i); };
     const btn = el("button", "btn", "Buy");
     btn.onclick = () => buy(i);
     const title = el("h3"), more = el("button", "more", i.name); more.type = "button"; title.append(more);
@@ -114,6 +140,7 @@ function show() {
       info.append(rm);
     }
     window.decorate?.(card, i, info);
+    layout(card, i, info, btn, cbtn);
     return card;
   }));
   if (!list.length) $("grid").append(el("p", "", !ready ? "Loading products…" : items.length ? "No products found." : "No products yet. Tap “+ Sell” to add the first one."));
