@@ -200,9 +200,10 @@ $("add").onsubmit = async e => {
 $("order").onsubmit = async e => {
   e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
   if (!me) { $("omsg").textContent = "Please log in first."; return; }
+  if (mine.some(o => o.productId === picked.id && o.status !== "Completed")) { $("omsg").textContent = "You already ordered this. Check Orders."; return; }
   try {
     await save("orders", { ...d, buyerId: me, sellerId: picked.uid || "", productId: picked.id, product: picked.name, seller: picked.seller, price: picked.price, status: "Pending" });
-    $("omsg").textContent = "Order placed.";
+    $("buy").close(); alert("Order placed. You can see it under Orders.");
   } catch { $("omsg").textContent = "Couldn’t place the order. Try again."; }
 };
 
