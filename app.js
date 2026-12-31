@@ -361,7 +361,7 @@ function watchNotes() {
 }
 
 const say = t => $("lmsg").textContent = t;
-$("menu").onclick = e => { if (e.target.closest("div>*")) { $("menu").open = false; say(""); } };
+$("menu").onclick = e => { if (e.target.closest("div>*") && !e.target.closest(".sub > summary")) { $("menu").querySelector(".sub").open = false; $("menu").open = false; say(""); } };
 
 function ordersTab(received) {
   $("tbuy").setAttribute("aria-pressed", !received); $("tsell").setAttribute("aria-pressed", received);

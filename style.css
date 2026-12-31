@@ -275,3 +275,33 @@ dialog .notes button{width:100%;text-align:left;color:var(--ink);overflow-wrap:a
 .acts{flex-direction:column;gap:6px;margin-top:8px}
 #grid .info .acts .btn{flex:none;width:100%;padding:7px 4px;font-size:.8rem}
 }
+
+/* Safety, rules and privacy */
+.safety{margin:56px 0;padding:32px clamp(14px,4vw,36px);border-radius:20px;background:#0d1426;color:#eef3fc}
+.safety .kicker{color:#ffd21f;font-weight:800;font-size:.85rem}
+.safety h2{margin:4px 0}
+.safety p{color:#a7b5d3}
+.safety .kicker{color:#ffd21f}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:24px;margin-top:28px}
+.sbox{background:#151e33;border:1px solid #2a3654;border-radius:16px}
+.sbox.gold{--c:#ffd21f}.sbox.green{--c:#34d399}
+.shead{display:flex;gap:16px;align-items:center;padding:20px;border-bottom:1px solid #2a3654;background:#1a2339;border-radius:16px 16px 0 0}
+.sbox ul{list-style:none;padding:8px 20px;max-width:none}
+.sbox li{display:flex;gap:14px;margin:0;padding:16px 0}
+.sbox li+li{border-top:1px solid #2a3654}
+.sbox svg{width:42px;height:42px;flex:none;padding:9px;border-radius:10px;fill:none;stroke:var(--c);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;background:#ffffff0d}
+.shead svg{width:50px;height:50px;padding:11px}
+.sbox h4{font-size:1rem}
+.sbox li p,.shead p{font-size:.9rem;line-height:1.5}
+.safety .snote{margin-top:24px;padding:16px 20px;border:1px solid #6b5a17;border-radius:12px;background:#2a2618;color:#f5e9b8}
+.snote b{padding:2px 8px;border-radius:6px;background:#ffd21f22;color:#ffd21f}
+
+/* About options inside the menu */
+#menu div>.sub{padding:0;cursor:default}
+#menu div>.sub:hover{background:none}
+#menu .sub summary{display:flex;justify-content:space-between;width:auto;height:auto;font-size:1rem;padding:10px 14px;border-radius:8px;background:none}
+#menu .sub summary:hover{background:var(--sky)}
+#menu .sub summary::after{content:"▾";position:static;width:auto;height:auto;background:none}
+#menu .sub[open] summary::after{content:"▴"}
+#menu .sub a{display:block;color:var(--ink);padding:8px 14px 8px 40px;border-radius:8px;font-size:.92rem}
+#menu .sub a:hover{background:var(--sky)}

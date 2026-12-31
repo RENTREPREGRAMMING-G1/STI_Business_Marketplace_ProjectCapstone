@@ -81,10 +81,7 @@ async function dashboard() {
   } catch (e) { popup("Admin dashboard", el("p", "", "Couldn’t load: " + e.code)); }
 }
 const adminBtn = plain("🛡️ Admin", dashboard); adminBtn.hidden = true;
-const rulesBtn = plain("📜 Rules & privacy", () => popup("Rules & privacy",
-  el("p", "", "Sell only safe, legal items that are allowed on campus. Post honest photos and prices. Be respectful in comments. Admins may remove posts and ban accounts."),
-  el("p", "", "Product names, photos, contact numbers, Facebook names and comments are visible to anyone who visits. Orders are visible to the buyer, the seller and admins. Share only what you are comfortable showing.")));
-$("morders").after(rulesBtn, adminBtn);
+$("morders").after(adminBtn);
 
 // Meetup details on orders
 const place = el("label", "", "Meetup spot on campus"), placeIn = el("input"), time = el("label", "", "Meetup day and time"), timeIn = el("input");
