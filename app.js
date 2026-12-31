@@ -109,15 +109,15 @@ function show() {
       };
       info.append(rm);
     }
-if (me && isAdmin && i.uid !== me) {
-  const del = el("button", "btn alt", "Remove (admin)");
-  del.onclick = async () => {
-    if (!await ask()) return;
-    try { await db.collection("products").doc(i.id).delete(); }
-    catch { del.textContent = "Couldn’t remove"; }
-  };
-  info.append(del);
-}
+    if (me && isAdmin && i.uid !== me) {
+      const del = el("button", "btn alt", "Remove (admin)");
+      del.onclick = async () => {
+        if (!await ask()) return;
+        try { await db.collection("products").doc(i.id).delete(); }
+        catch { del.textContent = "Couldn’t remove"; }
+      };
+      info.append(del);
+    }
     return card;
   }));
   if (!list.length) $("grid").append(el("p", "", !ready ? "Loading products…" : items.length ? "No products found." : "No products yet. Tap “+ Sell” to add the first one."));
@@ -293,7 +293,6 @@ $("cform").onsubmit = async e => {
     f.reset(); setReply(); $("cmsg").textContent = "Posted.";
   } catch { $("cmsg").textContent = "Couldn’t post the comment. Try again."; }
 };
-
 // Notifications for replies, mentions and new comments
 let notes = [];
 const noteBtn = el("button", "", "🔔 Notifications"); noteBtn.type = "button";
@@ -384,7 +383,7 @@ function showMyList() {
 onAuthStateChanged(fbAuth, async user => {
   authReady = true;
   stops.forEach(stop => stop()); stops = [];
-  allOrders = []; mine = []; myPhoto = ""; notes = []; showNotes();
+  allOrders = []; mine = []; myPhoto = ""; notes = []; isAdmin = false;
   me = user?.emailVerified ? user.uid : null;
   showNotes();
   // Unverified accounts are treated as logged out
@@ -401,10 +400,8 @@ onAuthStateChanged(fbAuth, async user => {
   fill({ name: user.displayName || user.email.split("@")[0] });
   stops = [...watchOrders(), watchNotes()];
   try { const saved = await profileDoc().get(); if (saved.exists) fill(saved.data()); } catch (e) { console.error("profile:", e); }
-isAdmin = false;
-try { isAdmin = (await getDoc(doc(firestore, "admins", user.uid))).exists(); }
-catch (e) { console.error("admin:", e); }
-
+  try { isAdmin = (await getDoc(doc(firestore, "admins", user.uid))).exists(); }
+  catch (e) { console.error("admin:", e); }
   $("pemail").textContent = user.email;
   show();
   route();
