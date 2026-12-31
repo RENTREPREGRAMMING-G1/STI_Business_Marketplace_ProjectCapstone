@@ -19,7 +19,7 @@ const firestore = getFirestore(app);
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 let editing;
-const icons = { Food: "🍱", "School supplies": "✏️" };
+const icons = { Food: "🍱", "School supplies": "✏️", Others: "📦" };
 let items = [], cat = "All", picked, ready = false;
 
 const db = {
@@ -94,7 +94,8 @@ function show() {
     cbtn.onclick = () => { cpid = i.id; $("cform").reset(); setReply(); $("cmsg").textContent = ""; $("ctitle").textContent = "Comments on " + i.name; showComments(); $("cbox").showModal(); };
     info.append(title, sellerLine(i), ...(i.phone ? [el("p", "", "Contact: " + i.phone)] : []), ...(i.fb ? [el("p", "", "Facebook: " + i.fb)] : []), el("span", "price", "₱" + i.price), btn, cbtn);
     card.append(pic, info);
-    if (me && i.uid === me) {
+    const own = me && i.uid === me;
+    if (own) {
       btn.textContent = "Edit";
       btn.onclick = () => {
         editing = i; const f = $("epform"); f.reset(); $("epmsg").textContent = "";
@@ -102,22 +103,17 @@ function show() {
         if (!f.elements.cat.value) f.elements.cat.value = "Food";
         $("editp").showModal();
       };
-      const rm = el("button", "btn alt", "Remove");
+    }
+    // Owners can remove their own posts; admins can remove any post
+    if (own || (me && isAdmin)) {
+      const rm = el("button", "btn alt", own ? "Remove" : "Remove (admin)");
       rm.onclick = async () => {
         if (!await ask()) return;
         try { await db.collection("products").doc(i.id).delete(); } catch { rm.textContent = "Couldn’t remove"; }
       };
       info.append(rm);
     }
-    if (me && isAdmin && i.uid !== me) {
-      const del = el("button", "btn alt", "Remove (admin)");
-      del.onclick = async () => {
-        if (!await ask()) return;
-        try { await db.collection("products").doc(i.id).delete(); }
-        catch { del.textContent = "Couldn’t remove"; }
-      };
-      info.append(del);
-    }
+    window.decorate?.(card, i, info);
     return card;
   }));
   if (!list.length) $("grid").append(el("p", "", !ready ? "Loading products…" : items.length ? "No products found." : "No products yet. Tap “+ Sell” to add the first one."));
@@ -236,6 +232,7 @@ function row(c) {
     };
     meta.append(del);
   }
+  window.decorateComment?.(meta, c);
   body.append(bubble, meta); line.append(face, body); li.append(line);
   return li;
 }
@@ -293,6 +290,7 @@ $("cform").onsubmit = async e => {
     f.reset(); setReply(); $("cmsg").textContent = "Posted.";
   } catch { $("cmsg").textContent = "Couldn’t post the comment. Try again."; }
 };
+
 // Notifications for replies, mentions and new comments
 let notes = [];
 const noteBtn = el("button", "", "🔔 Notifications"); noteBtn.type = "button";
@@ -383,7 +381,7 @@ function showMyList() {
 onAuthStateChanged(fbAuth, async user => {
   authReady = true;
   stops.forEach(stop => stop()); stops = [];
-  allOrders = []; mine = []; myPhoto = ""; notes = []; isAdmin = false;
+  allOrders = []; mine = []; myPhoto = ""; isAdmin = false; notes = [];
   me = user?.emailVerified ? user.uid : null;
   showNotes();
   // Unverified accounts are treated as logged out
@@ -400,8 +398,7 @@ onAuthStateChanged(fbAuth, async user => {
   fill({ name: user.displayName || user.email.split("@")[0] });
   stops = [...watchOrders(), watchNotes()];
   try { const saved = await profileDoc().get(); if (saved.exists) fill(saved.data()); } catch (e) { console.error("profile:", e); }
-  try { isAdmin = (await getDoc(doc(firestore, "admins", user.uid))).exists(); }
-  catch (e) { console.error("admin:", e); }
+  try { isAdmin = (await getDoc(doc(firestore, "admins", user.uid))).exists(); } catch (e) { console.error("admin:", e); }
   $("pemail").textContent = user.email;
   show();
   route();
@@ -427,6 +424,7 @@ function orderRow(o, text, actions) {
     };
     li.append(" ", btn);
   }
+  if (o.place) li.append(el("div", "", "Meetup: " + o.place + ", " + String(o.time).replace("T", " ")));
   return li;
 }
 function myOrders() {
@@ -543,3 +541,5 @@ db.collection("products").onSnapshot(s => { ready = true; items = s.docs.map(x =
 db.collection("comments").onSnapshot(s => { comments = s.docs.map(x => ({ ...x.data(), id: x.id, dev: false })); show(); showComments(); }, () => {});
 db.collection("devreplies").onSnapshot(s => { devs = s.docs.map(x => ({ ...x.data(), id: x.id, dev: true })); showComments(); }, () => {});
 route();
+// Extra features (report, admin, sorting, meetup)
+import("./extras.js");
