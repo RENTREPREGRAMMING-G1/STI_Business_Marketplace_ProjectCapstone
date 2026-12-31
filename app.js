@@ -109,6 +109,15 @@ function show() {
       };
       info.append(rm);
     }
+if (me && isAdmin && i.uid !== me) {
+  const del = el("button", "btn alt", "Remove (admin)");
+  del.onclick = async () => {
+    if (!await ask()) return;
+    try { await db.collection("products").doc(i.id).delete(); }
+    catch { del.textContent = "Couldn’t remove"; }
+  };
+  info.append(del);
+}
     return card;
   }));
   if (!list.length) $("grid").append(el("p", "", !ready ? "Loading products…" : items.length ? "No products found." : "No products yet. Tap “+ Sell” to add the first one."));
