@@ -72,7 +72,6 @@
 <label>Seller or business name<input name="seller" required maxlength="40"></label>
 <label>Price (₱)<input name="price" type="number" min="1" step="any" required></label>
 <label>Contact number<input name="phone" type="tel" required pattern=".*\S.*" maxlength="20"></label>
-<label>Facebook account (name or profile link)<input name="fb" required pattern=".*\S.*" maxlength="100"></label>
 <label>Category<select name="cat"><option>Food</option><option>School supplies</option></select></label>
 <button class="btn">Save changes</button>
 <button type="button" id="epclose">Cancel</button>
@@ -104,7 +103,7 @@
       <ul class="ov-list">
         <li>This website gives students a useful way to get items they don’t have.</li>
         <li>It gives student entrepreneurs an opportunity to show and sell their products by posting them on this website.</li>
-        <li>You can communicate through comments, messaging (using Facebook), and calling.</li>
+        <li>You can communicate through comments, the built-in chat, and calling.</li>
       </ul>
     </div>
     <div class="ov-aud">
@@ -132,8 +131,8 @@
     </li>
     <li class="step-card">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 1-13 8l-5 1 1-5a9 9 0 1 1 17-4z"/></svg>
-      <h3>Comment or call</h3>
-      <p>Ask the seller in the comments, or call the number on the product.</p>
+      <h3>Chat or call</h3>
+      <p>Chat with the seller, ask in the comments, or call the number on the product.</p>
     </li>
     <li class="step-card">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6-7-12a7 7 0 0 1 14 0c0 6-7 12-7 12z"/><path d="m9 9 2 2 4-4"/></svg>
@@ -175,7 +174,7 @@
 </ul></div>
 <div class="sbox green"><div class="shead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"/></svg><div><h3>Privacy &amp; Data Policy</h3><p>How your information is shared and protected</p></div></div>
 <ul>
-<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6"/></svg><div><h4>Account &amp; Contact Visibility</h4><p>The phone number and Facebook account on your listings can be seen by anyone who visits.</p></div></li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6"/></svg><div><h4>Account &amp; Contact Visibility</h4><p>The phone number on your listings can be seen by anyone who visits. Chat messages are shown to the buyer and seller in that chat.</p></div></li>
 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4"/></svg><div><h4>Secure Authentication</h4><p>Passwords and login sessions are protected via Firebase Security.</p></div></li>
 <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg><div><h4>User Control &amp; Removal</h4><p>Edit, mark sold, or permanently delete your posts anytime.</p></div></li>
 </ul></div>
@@ -223,7 +222,6 @@
 <label>Seller or business name<input name="seller" required maxlength="40"></label>
 <label>Price (₱)<input name="price" type="number" min="1" step="any" required></label>
 <label>Your contact number (shown on the product)<input name="phone" type="tel" required pattern=".*\S.*" maxlength="20"></label>
-<label>Facebook account (name or profile link)<input name="fb" required pattern=".*\S.*" maxlength="100"></label>
 <label>Category<select name="cat"><option>Food</option><option>School supplies</option></select></label>
 <button class="btn">Post product</button>
 <p id="msg" role="status"></p>
