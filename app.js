@@ -682,3 +682,9 @@ route();
 import("./extras.js");
 // Buyer and seller chat
 import("./chat.js");
+// Phone fields: numbers only, up to 12 digits (cleaned first, then cut, so pasted spaces don't drop digits)
+document.addEventListener("input", e => {
+  if (!e.target.matches?.("input[data-digits]")) return;
+  const digits = e.target.value.replace(/\D/g, "").slice(0, 12);
+  if (digits !== e.target.value) e.target.value = digits;
+});

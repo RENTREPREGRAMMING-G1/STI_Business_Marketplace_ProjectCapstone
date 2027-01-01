@@ -71,7 +71,7 @@
 <label>Product name<input name="name" required maxlength="60"></label>
 <label>Seller or business name<input name="seller" required maxlength="40"></label>
 <label>Price (₱)<input name="price" type="number" min="1" step="any" required></label>
-<label>Contact number<input name="phone" type="tel" required pattern=".*\S.*" maxlength="20"></label>
+<label>Contact number<input name="phone" type="tel" inputmode="numeric" pattern="[0-9]{11,12}" title="Enter 11 to 12 digits, numbers only" data-digits required></label>
 <label>Category<select name="cat"><option>Food</option><option>School supplies</option></select></label>
 <button class="btn">Save changes</button>
 <button type="button" id="epclose">Cancel</button>
@@ -86,7 +86,7 @@
 <h3 id="edittitle">Edit profile</h3>
 <form id="pform">
 <label>Name<input name="name" required maxlength="40"></label>
-<label>Contact number<input name="phone" type="tel" maxlength="20"></label>
+<label>Contact number<input name="phone" type="tel" inputmode="numeric" pattern="[0-9]{11,12}" title="Enter 11 to 12 digits, numbers only" data-digits></label>
 <button class="btn">Save</button><p id="pmsg" role="status"></p>
 <button type="button" id="editclose">Close</button>
 </form>
@@ -221,7 +221,7 @@
 <label>Product name<input name="name" required maxlength="60"></label>
 <label>Seller or business name<input name="seller" required maxlength="40"></label>
 <label>Price (₱)<input name="price" type="number" min="1" step="any" required></label>
-<label>Your contact number (shown on the product)<input name="phone" type="tel" required pattern=".*\S.*" maxlength="20"></label>
+<label>Your contact number (shown on the product)<input name="phone" type="tel" inputmode="numeric" pattern="[0-9]{11,12}" title="Enter 11 to 12 digits, numbers only" data-digits required></label>
 <label>Category<select name="cat"><option>Food</option><option>School supplies</option></select></label>
 <button class="btn">Post product</button>
 <p id="msg" role="status"></p>
@@ -233,7 +233,7 @@
 <h3 id="what"></h3>
 <p>Pay in cash when you pick up.</p>
 <label>Your name<input name="buyer" required maxlength="40"></label>
-<label>Contact number<input name="contact" required maxlength="30"></label>
+<label>Contact number<input name="contact" type="tel" inputmode="numeric" pattern="[0-9]{11,12}" title="Enter 11 to 12 digits, numbers only" data-digits required></label>
 <label>Quantity<input name="qty" type="number" min="1" max="99" value="1" required></label>
 <button class="btn">Place order</button>
 <button type="button" id="close">Cancel</button>
