@@ -43,6 +43,10 @@ const css = el("style", "", `
 .creply{display:flex;gap:8px;align-items:center;padding:6px 12px;border-top:1px solid var(--line);font-size:.85rem}
 .creply[hidden]{display:none}.creply span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #chat .creply button{border:0;background:none;color:var(--link);cursor:pointer}
+.msg.media,.msg.me.media{padding:0;background:none;color:var(--ink);border-radius:12px}
+.msg.media img,.msg.media video{border-radius:12px;max-height:320px}
+.msg.media .mquote{padding:0 8px}
+.msg.me.media small{text-align:right}
 .cstatus{padding:0 12px;font-size:.85rem;color:var(--mute)}
 #chatbtn{position:relative;flex:none;width:42px;height:42px;padding:0;border-radius:50%;border:2px solid var(--yellow);background:#ffffff14;color:#fff;font-size:1.15rem;cursor:pointer}
 #chatbtn[hidden]{display:none}
@@ -131,7 +135,7 @@ async function openChat(uid, name) {
   const log = el("div", "cscroll"), status = el("p", "cstatus", "Loading…"), bar = el("form", "cbar");
   status.setAttribute("role", "status");
   const text = el("input"); text.type = "text"; text.placeholder = "Message"; text.maxLength = 1000; text.setAttribute("aria-label", "Message");
-  const file = el("input"); file.type = "file"; file.accept = "image/*,video/*"; file.hidden = true;
+  const file = el("input"); file.type = "file"; file.accept = "image/*,video/*"; file.multiple = true; file.hidden = true;
   const attach = button("📎", () => file.click()); attach.setAttribute("aria-label", "Send photo or video");
   const send = el("button", "", "Send");
   attach.disabled = send.disabled = true;
@@ -281,20 +285,28 @@ async function openChat(uid, name) {
     catch (err) { text.value = value; status.textContent = "Not sent: " + err.code; }
   };
 
+  const sendFile = async f => {
+    if (f.type.startsWith("image/")) await post({ type: "image", data: await shrink(f) }, "📷 Photo");
+    else if (f.type.startsWith("video/")) {
+      if (f.size > MAX_VIDEO) throw new Error("Video is too big. The limit is 5 MB (a short clip).");
+      const url = await readFile(f), parts = [];
+      for (let n = 0; n < url.length; n += PART) parts.push(url.slice(n, n + PART));
+      await post({ type: "video" }, "🎥 Video", parts);
+    } else throw new Error("Only photos and videos can be sent.");
+  };
+
   file.onchange = async () => {
-    const f = file.files[0]; file.value = "";
-    if (!f) return;
-    if (f.type.startsWith("video/") && f.size > MAX_VIDEO) { status.textContent = "Video is too big. The limit is 5 MB (a short clip)."; return; }
-    attach.disabled = true; status.textContent = "Sending…";
-    try {
-      if (f.type.startsWith("image/")) await post({ type: "image", data: await shrink(f) }, "📷 Photo");
-      else if (f.type.startsWith("video/")) {
-        const url = await readFile(f), parts = [];
-        for (let n = 0; n < url.length; n += PART) parts.push(url.slice(n, n + PART));
-        await post({ type: "video" }, "🎥 Video", parts);
-      } else throw new Error("Only photos and videos can be sent.");
-      status.textContent = "";
-    } catch (err) { status.textContent = "Not sent: " + (err.code || err.message); }
+    const picked = [...file.files], files = picked.slice(0, 10); file.value = "";
+    if (!files.length) return;
+    attach.disabled = true;
+    const problems = picked.length > 10 ? ["Only the first 10 were sent."] : [];
+    // One at a time, so they arrive in order; one failure doesn't stop the rest
+    for (const [n, f] of files.entries()) {
+      status.textContent = files.length > 1 ? `Sending ${n + 1} of ${files.length}…` : "Sending…";
+      try { await sendFile(f); }
+      catch (err) { problems.push(`${f.name} not sent: ${err.code || err.message}`); }
+    }
+    status.textContent = problems.join(" ");
     attach.disabled = false;
   };
 }
@@ -321,6 +333,7 @@ function bubble(chatId, mid, m) {
     play.className = "vplay";
     div.append(play);
   } else div.append(m.text || "");
+  if (m.type === "image" || m.type === "video") div.classList.add("media");
   if (m.reply) div.prepend(el("span", "mquote", m.reply.text));
   div.append(el("small", "", timeOf(m.at)));
   return div;
