@@ -104,7 +104,17 @@ function layout(card, i, info, btn, cbtn) {
   if (i.desc) info.querySelector("h3").after(el("p", "cdesc", i.desc));
   const tags = el("div", "contacts");
   if (i.phone) tags.append(el("span", "", "📞 " + i.phone));
-  const acts = el("div", "acts"); acts.append(btn, cbtn);
+  const acts = el("div", "acts"); acts.append(btn);
+  // Chat seller and Comment share one row; you can't chat with yourself on your own post
+  const pair = el("div"); pair.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;width:100%";
+  if (i.uid && i.uid !== me) {
+    const chat = el("button", "btn alt", "Chat seller"); chat.type = "button";
+    chat.onclick = () => window.openChat?.(i.uid, i.seller);
+    pair.append(chat);
+  }
+  pair.append(cbtn);
+  for (const b of pair.children) b.style.cssText = "flex:1 1 110px;width:auto;margin:0";
+  acts.append(pair);
   info.append(tags, acts);
   card.prepend(head);
 }
