@@ -47,6 +47,10 @@ const css = el("style", "", `
 .msg.media img,.msg.media video{border-radius:12px;max-height:320px}
 .msg.media .mquote{padding:0 8px}
 .msg.me.media small{text-align:right}
+#chat .chead .chatface{width:40px;height:40px;font-size:1rem}
+#chat .msg:not(.me){margin-left:38px}
+#chat .msg .mface{position:absolute;left:-38px;bottom:0;width:30px;height:30px;max-width:none;border-radius:50%;font-size:.85rem;font-style:normal}
+#chat .msg:not(.me):has(+ .msg:not(.me)) .mface{visibility:hidden}
 .cstatus{padding:0 12px;font-size:.85rem;color:var(--mute)}
 #chatbtn{position:relative;flex:none;width:42px;height:42px;padding:0;border-radius:50%;border:2px solid var(--yellow);background:#ffffff14;color:#fff;font-size:1.15rem;cursor:pointer}
 #chatbtn[hidden]{display:none}
@@ -77,7 +81,7 @@ function face(c, name) {
   const uid = otherOf(c), letter = el("span", "chatface", name.trim().charAt(0).toUpperCase());
   const picture = src => { const img = el("img", "chatface"); img.src = src; img.alt = ""; return img; };
   if (isPhoto(c.photos?.[uid])) return picture(c.photos[uid]);
-  sellerPhoto(uid).then(src => { if (isPhoto(src)) letter.replaceWith(picture(src)); });
+  sellerPhoto(uid).then(src => { if (isPhoto(src)) { const img = picture(src); img.className = letter.className; letter.replaceWith(img); } });
   return letter;
 }
 // A small copy of my photo is kept on each chat so the other person can see it
@@ -145,7 +149,11 @@ async function openChat(uid, name) {
   const setReply = r => { replyTo = r; banner.hidden = !r; quoted.textContent = r ? `Replying to ${r.from === me ? "yourself" : name}: ${r.text}` : ""; };
   const unreply = button("✕", () => setReply(null), "cx"); unreply.setAttribute("aria-label", "Cancel reply");
   banner.append(quoted, unreply);
-  box.append(head(name || "Chat", true), log, status, banner, bar);
+  // Their photo beside the name on top, and beside their messages
+  const theirFace = () => face(chats.find(c => c.id === id) || { members }, name || "User");
+  const top = head(name || "Chat", true);
+  top.querySelector("h3").before(theirFace());
+  box.append(top, log, status, banner, bar);
   if (!box.open) box.showModal();
 
   try { await setDoc(doc(fs, "chats", id), { members, names: { [me]: myName, [uid]: name || "User" } }, { merge: true }); }
@@ -236,6 +244,9 @@ async function openChat(uid, name) {
     const counts = {};
     for (const r of Object.values(m.reactions || {})) if (r) counts[r] = (counts[r] || 0) + 1;
     const line = m.deleted ? "" : Object.entries(counts).map(([r, n]) => n > 1 ? r + n : r).join(" ");
+    if (m.from !== me && !node.querySelector(".mface")) {
+      const pic = theirFace(); pic.classList.add("mface"); node.append(pic);
+    }
     node.querySelector(".mreacts")?.remove();
     node.classList.toggle("reacted", !!line);
     if (line) node.append(el("span", "mreacts", line));
