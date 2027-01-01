@@ -63,7 +63,7 @@ function sellerLine(i) {
 }
 function openDetails(i) {
   const parts = [];
-  if (String(i.photo).startsWith("data:image/")) { const m = el("img", "shot"); m.src = i.photo; m.alt = i.name; m.style.cursor = "zoom-in"; m.onclick = () => { $("bigimg").src = i.photo; $("bigimg").alt = i.name; $("viewer").showModal(); }; parts.push(m); }
+  if (photosOf(i).length) parts.push(gallery(i));
   parts.push(el("h3", "", i.name), el("span", "price", "₱" + i.price), sellerLine(i), el("p", "desc", i.desc || "No description yet."));
   if (i.phone) parts.push(el("p", "", "Contact: " + i.phone));
   if (!me || i.uid !== me) {
@@ -129,6 +129,11 @@ function show() {
     const card = el("article", "item"), pic = el("div", "pic"), info = el("div", "info");
     if (String(i.photo).startsWith("data:image/")) { const m = el("img"); m.src = i.photo; m.alt = i.name; m.style.cursor = "pointer"; pic.append(m); }
     else { const m = el("img"); m.src = noPhoto; m.alt = "No photo"; pic.append(m); }
+    if (photosOf(i).length > 1) {
+      const count = el("span", "", "▣ " + photosOf(i).length);
+      count.style.cssText = "position:absolute;right:8px;top:8px;z-index:1;padding:2px 8px;border-radius:99px;background:#000a;color:#fff;font-size:.75rem";
+      pic.style.position = "relative"; pic.append(count);
+    }
     // Tapping anywhere on the card, except its buttons, opens the preview
     card.style.cursor = "pointer";
     card.onclick = e => { if (!e.target.closest(".btn, .dots")) openDetails(i); };
@@ -175,10 +180,38 @@ $("q").oninput = show;
 $("viewer").onclick = () => $("viewer").close();
 $("close").onclick = () => $("buy").close();
 
-async function shrink(file) {
-  const img = await createImageBitmap(file), k = Math.min(1, 800 / img.width, 800 / img.height), c = el("canvas");
+async function shrink(file, size = 800, quality = .7) {
+  const img = await createImageBitmap(file), k = Math.min(1, size / img.width, size / img.height), c = el("canvas");
   c.width = img.width * k; c.height = img.height * k; c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL("image/jpeg", .7);
+  return c.toDataURL("image/jpeg", quality);
+}
+const MAX_PHOTOS = 5;
+// All photos live inside the product record, which must stay under 1 MB
+async function shrinkAll(files) {
+  const picked = [...files].slice(0, MAX_PHOTOS);
+  let out = await Promise.all(picked.map(f => shrink(f)));
+  for (const size of [600, 450]) if (out.join("").length > 850000) out = await Promise.all(picked.map(f => shrink(f, size, .6)));
+  return out;
+}
+const photosOf = i => (Array.isArray(i.photos) && i.photos.length ? i.photos : [i.photo]).filter(p => String(p).startsWith("data:image/"));
+// Swipeable photos with dots; tap a photo to enlarge it
+function gallery(i) {
+  const list = photosOf(i), wrap = el("div"), strip = el("div"), dots = el("div");
+  strip.style.cssText = "display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none";
+  list.forEach((src, n) => {
+    const m = el("img", "shot"); m.src = src; m.alt = `${i.name}, photo ${n + 1} of ${list.length}`;
+    m.style.cssText = "flex:0 0 100%;min-width:0;scroll-snap-align:start;cursor:zoom-in;object-fit:contain";
+    m.onclick = () => { $("bigimg").src = src; $("bigimg").alt = i.name; $("viewer").showModal(); };
+    strip.append(m);
+  });
+  wrap.append(strip);
+  if (list.length > 1) {
+    dots.style.cssText = "text-align:center;letter-spacing:4px;color:var(--link)";
+    const mark = n => dots.textContent = list.map((_, k) => k === n ? "●" : "○").join("");
+    strip.onscroll = () => mark(Math.round(strip.scrollLeft / strip.clientWidth));
+    mark(0); wrap.append(dots);
+  }
+  return wrap;
 }
 
 const save = (col, data) => db.collection(col).doc(Date.now() + "-" + Math.random().toString(36).slice(2, 7)).set(data);
@@ -195,7 +228,9 @@ $("epform").onsubmit = async e => {
   e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f));
   try {
     const { id, ...old } = editing, file = f.elements.photo.files[0];
-    d.photo = file ? await shrink(file) : old.photo || ""; d.price = Number(d.price);
+    // New photos replace the old set; none picked keeps them
+    d.photos = file ? await shrinkAll(f.elements.photo.files) : photosOf(old);
+    d.photo = d.photos[0] || ""; d.price = Number(d.price);
     await db.collection("products").doc(id).set({ ...old, ...d }); $("editp").close();
   } catch { $("epmsg").textContent = "Couldn’t save. Try again."; }
 };
@@ -204,7 +239,8 @@ $("add").onsubmit = async e => {
   e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f));
   if (!me) { $("msg").textContent = "Please log in first."; return; }
   try {
-    d.photo = f.photo.files[0] ? await shrink(f.photo.files[0]) : ""; d.price = Number(d.price);
+    d.photos = await shrinkAll(f.photo.files);
+    d.photo = d.photos[0] || ""; d.price = Number(d.price);
     d.uid = me; d.sellerPhoto = myPhoto;
     await save("products", d); f.reset(); location.hash = "shop";
   } catch { $("msg").textContent = "Couldn’t post. Check the photo and your access, then try again."; }
@@ -688,3 +724,14 @@ document.addEventListener("input", e => {
   const digits = e.target.value.replace(/\D/g, "").slice(0, 12);
   if (digits !== e.target.value) e.target.value = digits;
 });
+
+// Says how many photos were picked, under the cover preview
+const photoNote = el("small");
+photoNote.setAttribute("role", "status");
+$("preview").after(photoNote);
+$("add").addEventListener("change", e => {
+  if (e.target.name !== "photo") return;
+  const n = e.target.files.length;
+  photoNote.textContent = n > MAX_PHOTOS ? `You picked ${n}. Only the first ${MAX_PHOTOS} will be posted.` : n > 1 ? `${n} photos selected. The first one is the cover.` : "";
+});
+$("add").addEventListener("reset", () => photoNote.textContent = "");
