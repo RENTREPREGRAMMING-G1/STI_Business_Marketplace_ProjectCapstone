@@ -24,7 +24,7 @@ const css = el("style", "", `
 .msg.me{align-self:flex-end;background:var(--yellow);color:#10213f}
 .msg img,.msg video{display:block;max-width:100%;max-height:260px;border-radius:10px}
 .msg small{display:block;font-size:.7rem;opacity:.7}
-.msg button{font:inherit;border:0;background:none;color:inherit;cursor:pointer;text-decoration:underline;padding:0}
+#chat .msg button.vplay{display:block;width:210px;max-width:100%;padding:16px 10px;border:0;border-radius:10px;background:#0b1730;color:#fff;font:700 .95rem/1.5 system-ui,sans-serif;white-space:pre-line;text-align:center;cursor:pointer}
 .cbar{display:flex;gap:6px;align-items:center;padding:8px;border-top:1px solid var(--line)}
 .cbar input[type=text]{flex:1;min-width:0}
 .cstatus{padding:0 12px;font-size:.85rem;color:var(--mute)}
@@ -187,7 +187,7 @@ function bubble(chatId, mid, m) {
     div.append(img);
   } else if (m.type === "video") {
     // Downloaded only when tapped, to save data
-    const play = button("▶ Play video", async () => {
+    const play = button("▶\nTap to watch video", async () => {
       play.disabled = true; play.textContent = "Loading video…";
       try {
         const got = await Promise.all(Array.from({ length: Math.min(m.parts, 12) }, (_, n) => getDoc(doc(fs, "chats", chatId, "messages", mid, "parts", String(n)))));
@@ -198,6 +198,7 @@ function bubble(chatId, mid, m) {
         play.replaceWith(video); video.play().catch(() => {});
       } catch { play.disabled = false; play.textContent = "Couldn’t load. Tap to retry"; }
     });
+    play.className = "vplay";
     div.append(play);
   } else div.append(m.text || "");
   div.append(el("small", "", timeOf(m.at)));
