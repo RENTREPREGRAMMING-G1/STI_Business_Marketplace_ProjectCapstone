@@ -66,11 +66,15 @@ function openDetails(i) {
   if (String(i.photo).startsWith("data:image/")) { const m = el("img", "shot"); m.src = i.photo; m.alt = i.name; m.style.cursor = "zoom-in"; m.onclick = () => { $("bigimg").src = i.photo; $("bigimg").alt = i.name; $("viewer").showModal(); }; parts.push(m); }
   parts.push(el("h3", "", i.name), el("span", "price", "₱" + i.price), sellerLine(i), el("p", "desc", i.desc || "No description yet."));
   if (i.phone) parts.push(el("p", "", "Contact: " + i.phone));
-  if (i.fb) parts.push(el("p", "", "Facebook: " + i.fb));
   if (!me || i.uid !== me) {
     const b = el("button", "btn", "Buy"); b.type = "button";
     b.onclick = () => { details.close(); if (authReady && !me) location.href = "login.html"; else buy(i); };
     parts.push(b);
+  }
+  if (i.uid && i.uid !== me) {
+    const c = el("button", "btn", "💬 Chat with seller"); c.type = "button"; c.style.marginTop = "8px";
+    c.onclick = () => { details.close(); window.openChat?.(i.uid, i.seller); };
+    parts.push(c);
   }
   const x = el("button", "", "Close"); x.type = "button"; x.onclick = () => details.close();
   details.replaceChildren(...parts, x); details.showModal();
@@ -100,7 +104,6 @@ function layout(card, i, info, btn, cbtn) {
   if (i.desc) info.querySelector("h3").after(el("p", "cdesc", i.desc));
   const tags = el("div", "contacts");
   if (i.phone) tags.append(el("span", "", "📞 " + i.phone));
-  if (i.fb) { const t = el("span"); t.append(el("b", "", "f"), i.fb); tags.append(t); }
   const acts = el("div", "acts"); acts.append(btn, cbtn);
   info.append(tags, acts);
   card.prepend(head);
@@ -125,14 +128,14 @@ function show() {
     const n = comments.filter(c => c.pid === i.id).length;
     const cbtn = el("button", "btn alt", n ? `Comments (${n})` : "Comment");
     cbtn.onclick = () => { cpid = i.id; $("cform").reset(); setReply(); $("cmsg").textContent = ""; $("ctitle").textContent = "Comments on " + i.name; showComments(); $("cbox").showModal(); };
-    info.append(title, sellerLine(i), ...(i.phone ? [el("p", "", "Contact: " + i.phone)] : []), ...(i.fb ? [el("p", "", "Facebook: " + i.fb)] : []), el("span", "price", "₱" + i.price), btn, cbtn);
+    info.append(title, sellerLine(i), ...(i.phone ? [el("p", "", "Contact: " + i.phone)] : []), el("span", "price", "₱" + i.price), btn, cbtn);
     card.append(pic, info);
     const own = me && i.uid === me;
     if (own) {
       btn.textContent = "Edit";
       btn.onclick = () => {
         editing = i; const f = $("epform"); f.reset(); $("epmsg").textContent = "";
-        for (const k of ["name", "seller", "price", "phone", "fb", "cat", "desc"]) f.elements[k].value = i[k] || "";
+        for (const k of ["name", "seller", "price", "phone", "cat", "desc"]) f.elements[k].value = i[k] || "";
         if (!f.elements.cat.value) f.elements.cat.value = "Food";
         $("editp").showModal();
       };
@@ -347,9 +350,7 @@ function showNotes() {
     open.type = "button";
     open.onclick = () => {
       noteBox.close();
-      // Facebook alerts open the orders on the profile; others open the comments
-      if (n.action.startsWith("sent you a Facebook message")) { location.hash = "my-profile"; route(); }
-      else openComments(n.pid);
+      openComments(n.pid);
       db.collection("notifications").doc(n.id).delete().catch(e => console.error("notify:", e));
     };
     li.append(open); list.append(li);
@@ -510,27 +511,6 @@ function ask() {
 }
 const statusText = { Pending: "Pending", Ready: "Ready for pickup", Completed: "Completed" };
 const statusOf = o => statusText[o.status] || "Pending";
-// "I messaged you on Facebook" alert between buyer and seller
-const fbSent = new Map(); // order id -> time sent, so it can't be spammed
-function fbButton(o, toSeller) {
-  const btn = el("button", "btn", "📩 I messaged you on Facebook"); btn.type = "button";
-  const sent = () => { btn.disabled = true; btn.textContent = "Notification sent ✓"; };
-  if (Date.now() - (fbSent.get(o.id) || 0) < 60000) sent();
-  btn.onclick = async () => {
-    btn.disabled = true;
-    try {
-      await save("notifications", {
-        to: toSeller ? o.sellerId : o.buyerId, from: me,
-        name: String((toSeller ? o.buyer : o.seller) || "Someone"),
-        action: toSeller ? "sent you a Facebook message as a buyer" : "sent you a Facebook message as your seller",
-        pid: o.productId || "",
-        text: `Please check it (${o.qty} × ${o.product})`.slice(0, 100)
-      });
-      fbSent.set(o.id, Date.now()); sent();
-    } catch (e) { btn.disabled = false; alert("Couldn’t send the notification: " + e.code); }
-  };
-  return btn;
-}
 // "Today", "Yesterday" or the date, read from the time at the start of the order id
 function orderDay(id) {
   const t = parseInt(id); if (isNaN(t)) return "";
@@ -543,7 +523,6 @@ function orderRow(o, title, sub, actions, toSeller) {
   top.append(el("span", "", ["Order #" + num, orderDay(o.id)].filter(Boolean).join(" · ")), el("b", "status " + (o.status || "Pending"), statusOf(o)));
   what.append(el("b", "", title), el("span", "", sub));
   body.append(what, acts);
-  const fbLine = (label, name) => { const d = el("div", "", label); d.append(el("b", "", name)); foot.append(d); };
   for (const [label, status] of actions) {
     const btn = el("button", status ? "btn" : "outline", label); btn.type = "button";
     btn.onclick = async () => {
@@ -555,10 +534,12 @@ function orderRow(o, title, sub, actions, toSeller) {
     };
     acts.append(btn);
   }
-  if (o.buyerFb) fbLine("Buyer’s Facebook: ", o.buyerFb);
-  const sellerFb = toSeller && items.find(i => i.id === o.productId)?.fb;
-  if (sellerFb) fbLine("Seller’s Facebook: ", sellerFb);
-  if (o.status !== "Completed" && (toSeller ? o.sellerId : o.buyerId)) foot.append(fbButton(o, toSeller));
+  const otherId = toSeller ? o.sellerId : o.buyerId;
+  if (otherId) {
+    const chat = el("button", "btn", "💬 Chat"); chat.type = "button";
+    chat.onclick = () => window.openChat?.(otherId, toSeller ? o.seller : o.buyer);
+    foot.append(chat);
+  }
   li.append(top, body);
   if (foot.children.length) li.append(foot);
   return li;
@@ -678,7 +659,7 @@ $("logout").onclick = async () => {
 };
 function showReceived() {
   const t = !me ? ["Please log in to view your orders."]
-    : allOrders.length ? allOrders.map(o => `${o.qty} × ${o.product} for ${o.buyer} (${o.contact}${o.buyerFb ? ", Facebook: " + o.buyerFb : ""}), ₱${(o.qty * o.price).toFixed(2)} (${statusOf(o)})`)
+    : allOrders.length ? allOrders.map(o => `${o.qty} × ${o.product} for ${o.buyer} (${o.contact}), ₱${(o.qty * o.price).toFixed(2)} (${statusOf(o)})`)
     : ["No one has ordered yet."];
   $("olist").replaceChildren(...t.map(x => el("li", "", x)));
 }
@@ -689,3 +670,5 @@ db.collection("devreplies").onSnapshot(s => { devs = s.docs.map(x => ({ ...x.dat
 route();
 // Extra features (report, admin, sorting)
 import("./extras.js");
+// Buyer and seller chat
+import("./chat.js");

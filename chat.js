@@ -1,0 +1,199 @@
+// Messenger-style chat between buyers and sellers: text, photos and short videos
+import { getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, query, where, orderBy, limitToLast } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+const auth = getAuth(getApp()), fs = getFirestore(getApp());
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+const button = (text, fn, cls = "") => { const b = el("button", cls, text); b.type = "button"; b.onclick = fn; return b; };
+const MAX_VIDEO = 5 * 1024 * 1024, PART = 700000; // Firestore documents must stay under 1 MB
+
+const css = el("style", "", `
+#chat{padding:0;width:min(96vw,460px);height:min(90dvh,680px);overflow:hidden}
+#chat[open]{display:flex;flex-direction:column}
+.chead{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+.chead h3{flex:1;margin:0;font-size:1.1rem;overflow-wrap:anywhere}
+.chead button,.cbar button,.crow{font:inherit;border:0;background:none;color:var(--link);cursor:pointer;padding:8px}
+.cscroll{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.crow{display:block;width:100%;flex:none;text-align:left;color:var(--ink);border-bottom:1px solid var(--line)}
+.crow b,.crow span{display:block;overflow-wrap:anywhere}.crow span{color:var(--mute);font-size:.85rem}
+.crow.new span{color:var(--ink);font-weight:800}
+.msg{align-self:flex-start;max-width:80%;flex:none;background:var(--sky);padding:8px 12px;border-radius:16px;overflow-wrap:anywhere;white-space:pre-wrap}
+.msg.me{align-self:flex-end;background:var(--yellow);color:#10213f}
+.msg img,.msg video{display:block;max-width:100%;max-height:260px;border-radius:10px}
+.msg small{display:block;font-size:.7rem;opacity:.7}
+.msg button{font:inherit;border:0;background:none;color:inherit;cursor:pointer;text-decoration:underline;padding:0}
+.cbar{display:flex;gap:6px;align-items:center;padding:8px;border-top:1px solid var(--line)}
+.cbar input[type=text]{flex:1;min-width:0}
+.cstatus{padding:0 12px;font-size:.85rem;color:var(--mute)}
+#chatbtn{position:relative;flex:none;width:42px;height:42px;padding:0;border-radius:50%;border:2px solid var(--yellow);background:#ffffff14;color:#fff;font-size:1.15rem;cursor:pointer}
+#chatbtn[hidden]{display:none}
+#chatbtn[data-count]::after{content:attr(data-count);position:absolute;top:-5px;right:-5px;min-width:18px;padding:0 4px;border-radius:99px;background:#e5484d;color:#fff;font:700 .7rem/18px system-ui,sans-serif}`);
+document.head.append(css);
+
+const box = el("dialog"); box.id = "chat"; box.setAttribute("aria-label", "Chats"); document.body.append(box);
+const chatBtn = button("💬", () => showList()); chatBtn.id = "chatbtn"; chatBtn.hidden = true;
+chatBtn.setAttribute("aria-label", "Chats");
+document.getElementById("profile").before(chatBtn); // top right, beside the profile photo
+
+let me = null, myName = "", chats = [], current = null, stopList, stopMsgs, view = "";
+
+const timeOf = t => new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const otherOf = c => c.members.find(u => u !== me);
+const unread = c => c.lastFrom !== me && c.lastAt > (c.read?.[me] || 0);
+const markRead = id => setDoc(doc(fs, "chats", id), { read: { [me]: Date.now() } }, { merge: true }).catch(e => console.error("chat:", e));
+
+function badge() {
+  const n = chats.filter(unread).length;
+  if (n) chatBtn.dataset.count = n; else delete chatBtn.dataset.count;
+  chatBtn.setAttribute("aria-label", n ? `Chats, ${n} unread` : "Chats");
+}
+function leave() { stopMsgs?.(); stopMsgs = null; current = null; view = ""; box.replaceChildren(); }
+box.addEventListener("close", () => { if (!box.open) leave(); });
+
+function head(title, back) {
+  const h = el("div", "chead"), close = button("✕", () => box.close());
+  close.setAttribute("aria-label", "Close chat");
+  if (back) { const b = button("←", showList); b.setAttribute("aria-label", "Back to chats"); h.append(b); }
+  h.append(el("h3", "", title), close);
+  return h;
+}
+
+function showList() {
+  if (!me) { location.href = "login.html"; return; }
+  leave(); view = "list";
+  const list = el("div", "cscroll");
+  box.append(head("Chats"), list);
+  renderList();
+  if (!box.open) box.showModal();
+}
+function renderList() {
+  const rows = chats.filter(c => c.lastAt).sort((a, b) => b.lastAt - a.lastAt).map(c => {
+    const name = c.names?.[otherOf(c)] || "User";
+    const row = button("", () => openChat(otherOf(c), name), "crow" + (unread(c) ? " new" : ""));
+    row.append(el("b", "", name), el("span", "", `${c.lastFrom === me ? "You: " : ""}${c.last} · ${timeOf(c.lastAt)}`));
+    return row;
+  });
+  box.querySelector(".cscroll").replaceChildren(...(rows.length ? rows : [el("p", "", "No chats yet. Open a product and tap “Chat with seller”.")]));
+}
+
+async function openChat(uid, name) {
+  if (!me) { location.href = "login.html"; return; }
+  if (!uid || uid === me) return;
+  leave(); view = "chat";
+  const members = [me, uid].sort(), id = members.join("_");
+  current = id;
+  const log = el("div", "cscroll"), status = el("p", "cstatus", "Loading…"), bar = el("form", "cbar");
+  status.setAttribute("role", "status");
+  const text = el("input"); text.type = "text"; text.placeholder = "Message"; text.maxLength = 1000; text.setAttribute("aria-label", "Message");
+  const file = el("input"); file.type = "file"; file.accept = "image/*,video/*"; file.hidden = true;
+  const attach = button("📎", () => file.click()); attach.setAttribute("aria-label", "Send photo or video");
+  const send = el("button", "", "Send");
+  attach.disabled = send.disabled = true;
+  bar.append(attach, text, send, file);
+  box.append(head(name || "Chat", true), log, status, bar);
+  if (!box.open) box.showModal();
+
+  try { await setDoc(doc(fs, "chats", id), { members, names: { [me]: myName, [uid]: name || "User" } }, { merge: true }); }
+  catch (e) { status.textContent = "Couldn’t open the chat: " + e.code; return; }
+  if (current !== id || !log.isConnected) return;
+  attach.disabled = send.disabled = false;
+
+  const shown = new Map(); // keeps playing videos from restarting on every update
+  stopMsgs = onSnapshot(query(collection(fs, "chats", id, "messages"), orderBy("at"), limitToLast(50)), snap => {
+    const ids = new Set(snap.docs.map(d => d.id));
+    for (const [key, node] of shown) if (!ids.has(key)) { node.remove(); shown.delete(key); }
+    for (const d of snap.docs) if (!shown.has(d.id)) {
+      const node = bubble(id, d.id, d.data()); shown.set(d.id, node); log.append(node);
+    }
+    status.textContent = snap.empty ? "Say hello 👋" : "";
+    log.scrollTop = log.scrollHeight;
+    markRead(id);
+  }, e => status.textContent = "Couldn’t load messages: " + e.code);
+
+  const post = async (data, preview, parts = []) => {
+    const at = Date.now(), mid = at + "-" + Math.random().toString(36).slice(2, 7);
+    // Video pieces are saved first, so the message only appears when it is complete
+    for (let n = 0; n < parts.length; n++) {
+      status.textContent = `Uploading video ${n + 1} of ${parts.length}…`;
+      await setDoc(doc(fs, "chats", id, "messages", mid, "parts", String(n)), { data: parts[n] });
+    }
+    await setDoc(doc(fs, "chats", id, "messages", mid), { ...data, from: me, at, parts: parts.length });
+    await setDoc(doc(fs, "chats", id), { last: preview, lastAt: at, lastFrom: me }, { merge: true });
+  };
+
+  bar.onsubmit = async e => {
+    e.preventDefault();
+    const value = text.value.trim();
+    if (!value) return;
+    text.value = "";
+    try { await post({ type: "text", text: value }, value.slice(0, 60)); }
+    catch (err) { text.value = value; status.textContent = "Not sent: " + err.code; }
+  };
+
+  file.onchange = async () => {
+    const f = file.files[0]; file.value = "";
+    if (!f) return;
+    if (f.type.startsWith("video/") && f.size > MAX_VIDEO) { status.textContent = "Video is too big. The limit is 5 MB (a short clip)."; return; }
+    attach.disabled = true; status.textContent = "Sending…";
+    try {
+      if (f.type.startsWith("image/")) await post({ type: "image", data: await shrink(f) }, "📷 Photo");
+      else if (f.type.startsWith("video/")) {
+        const url = await readFile(f), parts = [];
+        for (let n = 0; n < url.length; n += PART) parts.push(url.slice(n, n + PART));
+        await post({ type: "video" }, "🎥 Video", parts);
+      } else throw new Error("Only photos and videos can be sent.");
+      status.textContent = "";
+    } catch (err) { status.textContent = "Not sent: " + (err.code || err.message); }
+    attach.disabled = false;
+  };
+}
+
+function bubble(chatId, mid, m) {
+  const div = el("div", "msg" + (m.from === me ? " me" : ""));
+  if (m.type === "image" && String(m.data).startsWith("data:image/")) {
+    const img = el("img"); img.src = m.data; img.alt = "Photo";
+    img.onload = () => { const log = div.parentElement; if (log) log.scrollTop = log.scrollHeight; };
+    div.append(img);
+  } else if (m.type === "video") {
+    // Downloaded only when tapped, to save data
+    const play = button("▶ Play video", async () => {
+      play.disabled = true; play.textContent = "Loading video…";
+      try {
+        const got = await Promise.all(Array.from({ length: Math.min(m.parts, 12) }, (_, n) => getDoc(doc(fs, "chats", chatId, "messages", mid, "parts", String(n)))));
+        const url = got.map(p => p.data().data).join("");
+        if (!url.startsWith("data:video/")) throw new Error("not a video");
+        const video = el("video"); video.controls = true; video.playsInline = true;
+        video.src = URL.createObjectURL(await (await fetch(url)).blob());
+        play.replaceWith(video); video.play().catch(() => {});
+      } catch { play.disabled = false; play.textContent = "Couldn’t load. Tap to retry"; }
+    });
+    div.append(play);
+  } else div.append(m.text || "");
+  div.append(el("small", "", timeOf(m.at)));
+  return div;
+}
+
+async function shrink(f) {
+  const img = await createImageBitmap(f), k = Math.min(1, 800 / img.width, 800 / img.height), c = el("canvas");
+  c.width = img.width * k; c.height = img.height * k; c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", .7);
+}
+const readFile = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(f); });
+
+window.openChat = openChat;
+
+onAuthStateChanged(auth, async user => {
+  stopList?.(); stopList = null; chats = []; badge();
+  if (box.open) box.close();
+  me = user?.emailVerified ? user.uid : null;
+  chatBtn.hidden = !me;
+  if (!me) return;
+  myName = user.displayName || user.email.split("@")[0];
+  stopList = onSnapshot(query(collection(fs, "chats"), where("members", "array-contains", me)), s => {
+    chats = s.docs.map(d => ({ ...d.data(), id: d.id }));
+    badge();
+    if (view === "list") renderList();
+  }, e => console.error("chats:", e));
+  try { const p = await getDoc(doc(fs, "users", me)); if (p.exists() && p.data().name) myName = p.data().name; } catch (e) { console.error("chat:", e); }
+});
