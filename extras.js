@@ -70,7 +70,13 @@ async function dashboard() {
     const run = fn => async () => { if (!confirm("Are you sure?")) return; try { await fn(); dashboard(); } catch { alert("That didn’t work."); } };
     const list = reports.docs.map(d => {
       const r = d.data(), item = el("div", "panel");
-      item.append(el("p", "", r.product + ": " + r.reason),
+      item.append(el("p", "", r.product + ": " + r.reason));
+      if (r.chat) {
+        item.append(el("p", "", "Message: " + r.message));
+        if (String(r.photo).startsWith("data:image/")) { const m = el("img"); m.src = r.photo; m.alt = "Reported photo"; item.append(m); }
+        item.append(plain("Ban user", run(() => setDoc(doc(fs, "banned", r.sellerId), { reason: r.reason, product: r.product }))),
+          plain("Dismiss report", run(() => deleteDoc(d.ref))));
+      } else item.append(
         plain("Remove product", run(async () => { await deleteDoc(doc(fs, "products", r.pid)); await deleteDoc(d.ref); })),
         plain("Ban seller", run(() => setDoc(doc(fs, "banned", r.sellerId), { reason: r.reason, product: r.product }))),
         plain("Dismiss report", run(() => deleteDoc(d.ref))));

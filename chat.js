@@ -27,6 +27,22 @@ const css = el("style", "", `
 #chat .msg button.vplay{display:block;width:210px;max-width:100%;padding:16px 10px;border:0;border-radius:10px;background:#0b1730;color:#fff;font:700 .95rem/1.5 system-ui,sans-serif;white-space:pre-line;text-align:center;cursor:pointer}
 .cbar{display:flex;gap:6px;align-items:center;padding:8px;border-top:1px solid var(--line)}
 .cbar input[type=text]{flex:1;min-width:0}
+.msg{position:relative;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.msg.reacted{margin-bottom:14px}
+.mreacts{position:absolute;bottom:-14px;right:8px;background:var(--card,#16213d);color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:0 6px;font-size:.85rem;line-height:22px}
+.mquote{display:block;border-left:3px solid currentColor;padding-left:8px;margin-bottom:4px;font-size:.8rem;opacity:.75}
+.msg.gone{font-style:italic;opacity:.7}
+.cover{position:absolute;inset:0;z-index:5;background:#0006}
+.pill{position:absolute;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;width:max-content;max-width:94%;padding:4px 6px;border-radius:28px;background:#2b3040;box-shadow:0 6px 20px #0008}
+#chat .pill button{border:0;background:none;color:#fff;font-size:1.6rem;line-height:1;padding:7px 5px;cursor:pointer;border-radius:50%}
+#chat .pill button.on{background:#ffffff2e}
+.acts4{position:absolute;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;padding:8px;background:#2b3040}
+#chat .acts4 button{flex:1 1 70px;border:0;background:none;color:#fff;font:600 .8rem/1.6 system-ui,sans-serif;white-space:pre-line;padding:8px 4px;cursor:pointer}
+#chat .acts4 button.red{color:#ff6b70}
+#chat .acts4 button:disabled{opacity:.35}
+.creply{display:flex;gap:8px;align-items:center;padding:6px 12px;border-top:1px solid var(--line);font-size:.85rem}
+.creply[hidden]{display:none}.creply span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#chat .creply button{border:0;background:none;color:var(--link);cursor:pointer}
 .cstatus{padding:0 12px;font-size:.85rem;color:var(--mute)}
 #chatbtn{position:relative;flex:none;width:42px;height:42px;padding:0;border-radius:50%;border:2px solid var(--yellow);background:#ffffff14;color:#fff;font-size:1.15rem;cursor:pointer}
 #chatbtn[hidden]{display:none}
@@ -120,7 +136,12 @@ async function openChat(uid, name) {
   const send = el("button", "", "Send");
   attach.disabled = send.disabled = true;
   bar.append(attach, text, send, file);
-  box.append(head(name || "Chat", true), log, status, bar);
+  const banner = el("div", "creply"), quoted = el("span"); banner.hidden = true;
+  let replyTo = null;
+  const setReply = r => { replyTo = r; banner.hidden = !r; quoted.textContent = r ? `Replying to ${r.from === me ? "yourself" : name}: ${r.text}` : ""; };
+  const unreply = button("✕", () => setReply(null), "cx"); unreply.setAttribute("aria-label", "Cancel reply");
+  banner.append(quoted, unreply);
+  box.append(head(name || "Chat", true), log, status, banner, bar);
   if (!box.open) box.showModal();
 
   try { await setDoc(doc(fs, "chats", id), { members, names: { [me]: myName, [uid]: name || "User" } }, { merge: true }); }
@@ -129,15 +150,108 @@ async function openChat(uid, name) {
   shareFace(chats.find(c => c.id === id) || { id });
   attach.disabled = send.disabled = false;
 
-  const shown = new Map(); // keeps playing videos from restarting on every update
+  const shown = new Map(); // message id -> { node, data }; nodes are kept so videos keep playing
+  const preview = m => m.deleted ? "Message deleted" : m.type === "image" ? "📷 Photo" : m.type === "video" ? "🎥 Video" : String(m.text).slice(0, 80);
+  const msgRef = mid => doc(fs, "chats", id, "messages", mid);
+  const attempt = async fn => { try { await fn(); } catch (e) { status.textContent = "That didn’t work: " + (e.code || e.message); } };
+
+  function openActions(mid) {
+    const item = shown.get(mid);
+    if (!item || item.data.deleted) return;
+    box.querySelector(".cover")?.remove();
+    const m = item.data, mine = m.from === me;
+    const cover = el("div", "cover"), pill = el("div", "pill"), bar4 = el("div", "acts4");
+    const close = () => cover.remove();
+    cover.onclick = e => { if (e.target === cover) close(); };
+
+    const react = emoji => { close(); attempt(() => setDoc(msgRef(mid), { reactions: { [me]: m.reactions?.[me] === emoji ? "" : emoji } }, { merge: true })); };
+    const emojiButton = emoji => button(emoji, () => react(emoji), m.reactions?.[me] === emoji ? "on" : "emo");
+    const more = button("＋", () => { more.remove(); pill.append(...["👎", "🎉", "🔥", "👏", "🙏", "😍", "🤔", "💯"].map(emojiButton)); }, "emo");
+    more.setAttribute("aria-label", "More reactions");
+    pill.append(...["❤️", "😆", "😮", "😢", "😡", "👍"].map(emojiButton), more);
+
+    const act = (label, fn, cls = "act") => button(label, fn, cls);
+    const choose = (...buttons) => bar4.replaceChildren(...buttons, act("✕\nCancel", close));
+
+    const reply = act("↩\nReply", () => { close(); setReply({ id: mid, from: m.from, text: preview(m) }); text.focus(); });
+    const copy = act("⧉\nCopy", () => { close(); attempt(async () => { await navigator.clipboard.writeText(m.text); status.textContent = "Copied"; }); });
+    copy.disabled = m.type !== "text";
+    const del = act("🗑\nDelete", () => {
+      pill.remove();
+      const options = [act("Delete\nfor me", () => { close(); attempt(() => setDoc(msgRef(mid), { hidden: { [me]: true } }, { merge: true })); }, "red")];
+      if (mine) options.push(act("Delete for\neveryone", () => {
+        close();
+        attempt(async () => {
+          for (let n = 0; n < (m.parts || 0); n++) await deleteDoc(doc(fs, "chats", id, "messages", mid, "parts", String(n)));
+          await setDoc(msgRef(mid), { deleted: true, text: "", data: "", parts: 0 }, { merge: true });
+          if (chats.find(c => c.id === id)?.lastAt === m.at) await setDoc(doc(fs, "chats", id), { last: "Message deleted" }, { merge: true });
+        });
+      }, "red"));
+      choose(...options);
+    }, "red");
+    const report = act("⚑\nReport", () => {
+      pill.remove();
+      choose(...["Harassment or hate", "Scam", "Inappropriate", "Spam"].map(reason => act(reason, () => {
+        close();
+        attempt(async () => {
+          const data = { pid: "", product: "Chat message from " + name, sellerId: m.from, by: me, reason, chat: true, message: preview(m) };
+          // A small copy, because admins can't open other people's chats
+          if (m.type === "image") data.photo = await smallFace(m.data);
+          await setDoc(doc(fs, "reports", "msg_" + mid + "_" + me), data);
+          status.textContent = "Report sent. An admin will review it.";
+        });
+      })));
+    });
+    report.disabled = mine;
+    bar4.append(reply, copy, del, report);
+    cover.append(pill, bar4);
+    box.append(cover);
+    const top = item.node.getBoundingClientRect().top - box.getBoundingClientRect().top - 58;
+    pill.style.top = Math.max(60, Math.min(top, box.clientHeight - 200)) + "px";
+  }
+
+  // Hold a message (or right-click it) to react, reply, copy, delete or report
+  function holdable(node, mid) {
+    let timer, x, y;
+    const stop = () => clearTimeout(timer);
+    node.tabIndex = 0;
+    node.onpointerdown = e => { x = e.clientX; y = e.clientY; stop(); timer = setTimeout(() => openActions(mid), 450); };
+    node.onpointermove = e => { if (Math.hypot(e.clientX - x, e.clientY - y) > 10) stop(); };
+    node.onpointerup = node.onpointercancel = node.onpointerleave = stop;
+    node.oncontextmenu = e => { e.preventDefault(); stop(); openActions(mid); };
+    node.onkeydown = e => { if (e.key === "Enter" && e.target === node) openActions(mid); };
+  }
+
+  function decorate(item) {
+    const { node, data: m } = item;
+    const counts = {};
+    for (const r of Object.values(m.reactions || {})) if (r) counts[r] = (counts[r] || 0) + 1;
+    const line = m.deleted ? "" : Object.entries(counts).map(([r, n]) => n > 1 ? r + n : r).join(" ");
+    node.querySelector(".mreacts")?.remove();
+    node.classList.toggle("reacted", !!line);
+    if (line) node.append(el("span", "mreacts", line));
+    const quote = node.querySelector(".mquote");
+    if (quote) quote.textContent = shown.get(m.reply.id)?.data.deleted ? "Message deleted" : m.reply.text;
+  }
+
   stopMsgs = onSnapshot(query(collection(fs, "chats", id, "messages"), orderBy("at"), limitToLast(50)), snap => {
-    const ids = new Set(snap.docs.map(d => d.id));
-    for (const [key, node] of shown) if (!ids.has(key)) { node.remove(); shown.delete(key); }
-    for (const d of snap.docs) if (!shown.has(d.id)) {
-      const node = bubble(id, d.id, d.data()); shown.set(d.id, node); log.append(node);
+    const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    const visible = snap.docs.filter(d => !d.data().hidden?.[me]), ids = new Set(visible.map(d => d.id));
+    for (const [key, item] of shown) if (!ids.has(key)) { item.node.remove(); shown.delete(key); }
+    let added = false;
+    for (const d of visible) {
+      const m = d.data(), old = shown.get(d.id);
+      if (old && !old.data.deleted === !m.deleted) { old.data = m; continue; }
+      const node = m.deleted
+        ? el("div", "msg gone" + (m.from === me ? " me" : ""), m.from === me ? "You deleted a message" : `${name} deleted a message`)
+        : bubble(id, d.id, m);
+      holdable(node, d.id);
+      if (old) old.node.replaceWith(node); else { log.append(node); added = true; }
+      shown.set(d.id, { node, data: m });
     }
-    status.textContent = snap.empty ? "Say hello 👋" : "";
-    log.scrollTop = log.scrollHeight;
+    shown.forEach(decorate);
+    status.textContent = visible.length ? "" : "Say hello 👋";
+    if (added && (atEnd || visible.at(-1)?.data().from === me)) log.scrollTop = log.scrollHeight;
     markRead(id);
   }, e => status.textContent = "Couldn’t load messages: " + e.code);
 
@@ -148,7 +262,8 @@ async function openChat(uid, name) {
       status.textContent = `Uploading video ${n + 1} of ${parts.length}…`;
       await setDoc(doc(fs, "chats", id, "messages", mid, "parts", String(n)), { data: parts[n] });
     }
-    await setDoc(doc(fs, "chats", id, "messages", mid), { ...data, from: me, at, parts: parts.length });
+    await setDoc(doc(fs, "chats", id, "messages", mid), { ...data, ...(replyTo ? { reply: replyTo } : {}), from: me, at, parts: parts.length });
+    setReply(null);
     await setDoc(doc(fs, "chats", id), { last: preview, lastAt: at, lastFrom: me }, { merge: true });
   };
 
@@ -201,6 +316,7 @@ function bubble(chatId, mid, m) {
     play.className = "vplay";
     div.append(play);
   } else div.append(m.text || "");
+  if (m.reply) div.prepend(el("span", "mquote", m.reply.text));
   div.append(el("small", "", timeOf(m.at)));
   return div;
 }
