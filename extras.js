@@ -19,15 +19,26 @@ document.head.append(css);
 // Sort
 const sort = el("select");
 sort.setAttribute("aria-label", "Sort products");
-for (const [v, t] of [["new", "Newest first"], ["low", "Price: low to high"], ["high", "Price: high to low"]]) sort.add(new Option(t, v));
-sort.style.cssText = "max-width:260px;margin-bottom:16px";
-$("grid").before(sort);
-sort.onchange = redraw;
+for (const [v, t] of [["new", "Newest first"], ["old", "Oldest first"], ["low", "Price: low to high"], ["high", "Price: high to low"]]) sort.add(new Option(t, v));
+sort.style.cssText = "position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer";
+// A round filter button beside the search bar; the invisible select on top opens the choices
+const row = el("div"), filter = el("div");
+row.style.cssText = "display:flex;gap:10px;align-items:center;max-width:590px;margin-bottom:16px";
+filter.style.cssText = "position:relative;flex:none;width:52px;height:52px;display:grid;place-items:center;border-radius:50%;border:1.5px solid var(--line);background:var(--card);color:var(--ink);box-shadow:var(--shadow)";
+filter.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M6 12h12M10 18h4"/></svg>';
+filter.append(sort);
+$("q").before(row);
+$("q").style.cssText = "flex:1;min-width:0;margin:0";
+row.append($("q"), filter);
+// Yellow ring shows that a filter is on, or that the button has keyboard focus
+const ring = () => filter.style.outline = sort.value !== "new" || sort.matches(":focus-visible") ? "3px solid var(--yellow)" : "";
+sort.onfocus = sort.onblur = ring;
+sort.onchange = () => { ring(); redraw(); };
 for (const id of ["add", "epform"]) $(id).elements.cat.add(new Option("Others"));
 
 // Product cards
 window.decorate = (card, i, info) => {
-  card.style.order = sort.value === "new" ? -Math.floor(parseInt(i.id) / 1000) || 0 : Math.round(i.price) * (sort.value === "low" ? 1 : -1);
+  card.style.order = sort.value === "new" || sort.value === "old" ? (Math.floor(parseInt(i.id) / 1000) || 0) * (sort.value === "old" ? 1 : -1) : Math.round(i.price) * (sort.value === "low" ? 1 : -1);
   if (i.sold) {
     info.prepend(el("span", "status Ready", "Sold out"));
     for (const b of info.querySelectorAll(".btn")) if (b.textContent === "Buy") { b.textContent = "Sold out"; b.disabled = true; }
