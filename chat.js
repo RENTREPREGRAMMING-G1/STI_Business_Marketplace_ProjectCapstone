@@ -1,7 +1,7 @@
 // Messenger-style chat between buyers and sellers: text, photos and short videos
 import { getApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, query, where, orderBy, limitToLast } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, query, where, orderBy, limitToLast, limit, getDocs } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const auth = getAuth(getApp()), fs = getFirestore(getApp());
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -16,8 +16,10 @@ const css = el("style", "", `
 .chead button,.cbar button,.crow{font:inherit;border:0;background:none;color:var(--link);cursor:pointer;padding:8px}
 .cscroll{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
 .crow{display:block;width:100%;flex:none;text-align:left;color:var(--ink);border-bottom:1px solid var(--line)}
-.crow b,.crow span{display:block;overflow-wrap:anywhere}.crow span{color:var(--mute);font-size:.85rem}
-.crow.new span{color:var(--ink);font-weight:800}
+.crow{display:flex;gap:12px;align-items:center}.crow>div{flex:1;min-width:0}
+.chatface{width:48px;height:48px;flex:none;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:var(--sky);color:var(--ink);font-weight:800;font-size:1.2rem}
+.crow b,.crow .cline{display:block;overflow-wrap:anywhere}.crow .cline{color:var(--mute);font-size:.85rem}
+.crow.new .cline{color:var(--ink);font-weight:800}
 .msg{align-self:flex-start;max-width:80%;flex:none;background:var(--sky);padding:8px 12px;border-radius:16px;overflow-wrap:anywhere;white-space:pre-wrap}
 .msg.me{align-self:flex-end;background:var(--yellow);color:#10213f}
 .msg img,.msg video{display:block;max-width:100%;max-height:260px;border-radius:10px}
@@ -43,6 +45,31 @@ const otherOf = c => c.members.find(u => u !== me);
 const unread = c => c.lastFrom !== me && c.lastAt > (c.read?.[me] || 0);
 const markRead = id => setDoc(doc(fs, "chats", id), { read: { [me]: Date.now() } }, { merge: true }).catch(e => console.error("chat:", e));
 
+const isPhoto = p => String(p).startsWith("data:image/");
+const sellerPhotos = new Map(); // uid -> lookup, so each seller is read only once
+function sellerPhoto(uid) {
+  if (!sellerPhotos.has(uid)) sellerPhotos.set(uid, getDocs(query(collection(fs, "products"), where("uid", "==", uid), limit(1)))
+    .then(s => s.docs[0]?.data().sellerPhoto).catch(() => ""));
+  return sellerPhotos.get(uid);
+}
+// Profile picture, or the first letter of the name if there is none
+function face(c, name) {
+  const uid = otherOf(c), letter = el("span", "chatface", name.trim().charAt(0).toUpperCase());
+  const picture = src => { const img = el("img", "chatface"); img.src = src; img.alt = ""; return img; };
+  if (isPhoto(c.photos?.[uid])) return picture(c.photos[uid]);
+  sellerPhoto(uid).then(src => { if (isPhoto(src)) letter.replaceWith(picture(src)); });
+  return letter;
+}
+// A small copy of my photo is kept on each chat so the other person can see it
+let myFace = "";
+function shareFace(c) {
+  if (myFace && c.photos?.[me] !== myFace) setDoc(doc(fs, "chats", c.id), { photos: { [me]: myFace } }, { merge: true }).catch(e => console.error("chat:", e));
+}
+async function smallFace(src) {
+  const img = new Image(); img.src = src; await img.decode();
+  const c = el("canvas"); c.width = c.height = 96; c.getContext("2d").drawImage(img, 0, 0, 96, 96);
+  return c.toDataURL("image/jpeg", .7);
+}
 function badge() {
   const n = chats.filter(unread).length;
   if (n) chatBtn.dataset.count = n; else delete chatBtn.dataset.count;
@@ -71,7 +98,9 @@ function renderList() {
   const rows = chats.filter(c => c.lastAt).sort((a, b) => b.lastAt - a.lastAt).map(c => {
     const name = c.names?.[otherOf(c)] || "User";
     const row = button("", () => openChat(otherOf(c), name), "crow" + (unread(c) ? " new" : ""));
-    row.append(el("b", "", name), el("span", "", `${c.lastFrom === me ? "You: " : ""}${c.last} · ${timeOf(c.lastAt)}`));
+    const words = el("div");
+    words.append(el("b", "", name), el("span", "cline", `${c.lastFrom === me ? "You: " : ""}${c.last} · ${timeOf(c.lastAt)}`));
+    row.append(face(c, name), words);
     return row;
   });
   box.querySelector(".cscroll").replaceChildren(...(rows.length ? rows : [el("p", "", "No chats yet. Open a product and tap “Chat with seller”.")]));
@@ -97,6 +126,7 @@ async function openChat(uid, name) {
   try { await setDoc(doc(fs, "chats", id), { members, names: { [me]: myName, [uid]: name || "User" } }, { merge: true }); }
   catch (e) { status.textContent = "Couldn’t open the chat: " + e.code; return; }
   if (current !== id || !log.isConnected) return;
+  shareFace(chats.find(c => c.id === id) || { id });
   attach.disabled = send.disabled = false;
 
   const shown = new Map(); // keeps playing videos from restarting on every update
@@ -190,10 +220,18 @@ onAuthStateChanged(auth, async user => {
   chatBtn.hidden = !me;
   if (!me) return;
   myName = user.displayName || user.email.split("@")[0];
+  myFace = "";
+  try {
+    const p = (await getDoc(doc(fs, "users", user.uid))).data();
+    if (p?.name) myName = p.name;
+    if (isPhoto(p?.photo)) myFace = await smallFace(p.photo);
+  } catch (e) { console.error("chat:", e); }
+  if (auth.currentUser?.uid !== user.uid) return; // logged out while loading
+  stopList?.();
   stopList = onSnapshot(query(collection(fs, "chats"), where("members", "array-contains", me)), s => {
     chats = s.docs.map(d => ({ ...d.data(), id: d.id }));
+    chats.forEach(shareFace);
     badge();
     if (view === "list") renderList();
   }, e => console.error("chats:", e));
-  try { const p = await getDoc(doc(fs, "users", me)); if (p.exists() && p.data().name) myName = p.data().name; } catch (e) { console.error("chat:", e); }
 });
