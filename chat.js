@@ -194,10 +194,15 @@ async function openChat(uid, name) {
       choose(...["Harassment or hate", "Scam", "Inappropriate", "Spam"].map(reason => act(reason, () => {
         close();
         attempt(async () => {
-          const data = { pid: "", product: "Chat message from " + name, sellerId: m.from, by: me, reason, chat: true, message: preview(m) };
+          const data = { pid: "msg_" + mid, product: "Chat message from " + name, sellerId: m.from, by: me, reason, chat: true, message: preview(m) };
           // A small copy, because admins can't open other people's chats
           if (m.type === "image") data.photo = await smallFace(m.data);
-          await setDoc(doc(fs, "reports", "msg_" + mid + "_" + me), data);
+          try { await setDoc(doc(fs, "reports", data.pid + "_" + me), data); }
+          catch (e) {
+            if (e.code !== "permission-denied") throw e;
+            status.textContent = "Not sent. You may have already reported this message.";
+            return;
+          }
           status.textContent = "Report sent. An admin will review it.";
         });
       })));
